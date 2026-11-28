@@ -1,7 +1,8 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ActiveEnum, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
 
@@ -33,15 +34,54 @@ pub async fn create<C: ConnectionTrait>(
     .await?)
 }
 
-/// 审核用：锁住这一行，防止两个人同时审同一张单。
-pub async fn find_by_id_for_update<C: ConnectionTrait>(
+/// 乐观抢单：只有 `status = 'pending'` 的那一行会被更新。
+///
+/// 返回 `Some` = 抢到了，并且拿到更新后的数据；`None` = 不存在或已被处理。
+/// `UPDATE` 本身就锁这一行直到事务结束，所以不需要 `SELECT ... FOR UPDATE`。
+pub async fn claim_approved<C: ConnectionTrait>(
     db: &C,
     id: Uuid,
+    reviewer_id: Uuid,
 ) -> Result<Option<Model>, StoreError> {
-    Ok(MerchantApplications::find_by_id(id)
-        .lock_exclusive()
-        .one(db)
-        .await?)
+    let rows = MerchantApplications::update_many()
+        .col_expr(
+            Column::Status,
+            Expr::value(ApplicationStatus::Approved.to_value()),
+        )
+        .col_expr(Column::ReviewedBy, Expr::value(reviewer_id))
+        .col_expr(Column::ReviewedAt, Expr::current_timestamp())
+        .col_expr(Column::ReviewNote, Expr::value(Option::<String>::None))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .filter(Column::Status.eq(ApplicationStatus::Pending))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+/// 乐观抢单 + 写拒绝原因，一条 UPDATE 完成。
+pub async fn claim_rejected<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    reviewer_id: Uuid,
+    note: String,
+) -> Result<Option<Model>, StoreError> {
+    let rows = MerchantApplications::update_many()
+        .col_expr(
+            Column::Status,
+            Expr::value(ApplicationStatus::Rejected.to_value()),
+        )
+        .col_expr(Column::ReviewedBy, Expr::value(reviewer_id))
+        .col_expr(Column::ReviewedAt, Expr::current_timestamp())
+        .col_expr(Column::ReviewNote, Expr::value(Some(note)))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .filter(Column::Status.eq(ApplicationStatus::Pending))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
 }
 
 pub async fn find_pending_by_username<C: ConnectionTrait>(
@@ -99,24 +139,4 @@ pub async fn list_page<C: ConnectionTrait>(
     let items = paginator.fetch_page(page.saturating_sub(1)).await?;
 
     Ok((items, total))
-}
-
-/// 写入审核结论：状态 + 审核人 + 时间 + 备注。
-pub async fn apply_review<C: ConnectionTrait>(
-    db: &C,
-    application: Model,
-    status: ApplicationStatus,
-    reviewer_id: Uuid,
-    note: Option<String>,
-) -> Result<Model, StoreError> {
-    let now = chrono::Utc::now().fixed_offset();
-
-    let mut active: ActiveModel = application.into();
-    active.status = Set(status);
-    active.reviewed_by = Set(Some(reviewer_id));
-    active.reviewed_at = Set(Some(now));
-    active.review_note = Set(note);
-    active.updated_at = Set(now);
-
-    Ok(active.update(db).await?)
 }

@@ -62,7 +62,6 @@ pub async fn submit<C: ConnectionTrait>(db: &C, input: SubmitInput) -> Result<Uu
     Ok(model.id)
 }
 
-
 #[derive(Debug)]
 pub struct ApplicationPage {
     pub items: Vec<Model>,
@@ -93,8 +92,7 @@ pub async fn list<C: ConnectionTrait>(
     })
 }
 
-
-/// 审批通过：一个事务里改申请单 + 建店铺 + 建店主账号。
+/// 审批通过：一个事务里抢单 + 建店铺 + 建店主账号。
 ///
 /// 店主账号 `password_hash = NULL`（未激活）—— 设密码走邀请链接（邮件通道待建）。
 pub async fn approve(
@@ -104,18 +102,15 @@ pub async fn approve(
 ) -> Result<Uuid, ServiceError> {
     let txn = db.begin().await?;
 
-    // 锁行：两个人同时点「通过」时，第二个会等第一个提交后再看到 status
+    // 乐观抢单：UPDATE 自带行锁 + `WHERE status='pending'`，
+    // 0 行 = 不存在或已被别人审过
     let Some(application) =
-        merchant_application::find_by_id_for_update(&txn, application_id).await?
+        merchant_application::claim_approved(&txn, application_id, reviewer_id).await?
     else {
         return Err(ServiceError::StateChanged(
             "申请单不存在或已处理".to_owned(),
         ));
     };
-
-    if application.status != ApplicationStatus::Pending {
-        return Err(ServiceError::StateChanged("申请单已被处理".to_owned()));
-    }
 
     // 跨表唯一性：申请表的部分索引管不到 merchants / shops
     if merchant::find_by_username(&txn, &application.username)
@@ -163,24 +158,14 @@ pub async fn approve(
     )
     .await?;
 
-    merchant_application::apply_review(
-        &txn,
-        application,
-        ApplicationStatus::Approved,
-        reviewer_id,
-        None,
-    )
-    .await?;
-
     txn.commit().await?;
 
     Ok(merchant.id)
 }
 
-
-/// 审批拒绝：只改申请单，不建任何账号。拒绝原因必填。
-pub async fn reject(
-    db: &DatabaseConnection,
+/// 审批拒绝：一条 UPDATE 完成，不需要显式事务。拒绝原因必填。
+pub async fn reject<C: ConnectionTrait>(
+    db: &C,
     application_id: Uuid,
     reviewer_id: Uuid,
     note: String,
@@ -190,30 +175,14 @@ pub async fn reject(
         return Err(ServiceError::InvalidParams("拒绝原因不能为空".to_owned()));
     }
 
-    let txn = db.begin().await?;
+    let claimed =
+        merchant_application::claim_rejected(db, application_id, reviewer_id, note).await?;
 
-    let Some(application) =
-        merchant_application::find_by_id_for_update(&txn, application_id).await?
-    else {
+    if claimed.is_none() {
         return Err(ServiceError::StateChanged(
             "申请单不存在或已处理".to_owned(),
         ));
-    };
-
-    if application.status != ApplicationStatus::Pending {
-        return Err(ServiceError::StateChanged("申请单已被处理".to_owned()));
     }
-
-    merchant_application::apply_review(
-        &txn,
-        application,
-        ApplicationStatus::Rejected,
-        reviewer_id,
-        Some(note),
-    )
-    .await?;
-
-    txn.commit().await?;
 
     Ok(())
 }
