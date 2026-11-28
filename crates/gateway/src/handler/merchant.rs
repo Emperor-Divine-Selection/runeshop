@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
     error::ApiError,
-    grpc::{GetMerchantRequest, LoginMerchantRequest, LogoutRequest},
+    grpc::{
+        GetMerchantRequest, LoginMerchantRequest, LogoutRequest, SubmitMerchantApplicationRequest,
+    },
     middleware::CurrentUser,
     response::Envelope,
     state::GatewayState,
@@ -131,4 +133,45 @@ pub async fn me(
         shop_name: reply.shop_name,
         permissions: reply.permissions,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct SubmitApplicationBody {
+    pub shop_name: String,
+    pub username: String,
+    pub email: String,
+}
+
+#[derive(Serialize)]
+pub struct SubmitApplicationReply {
+    pub id: String,
+}
+
+/// 提交入驻申请：**公开接口**。
+///
+/// 申请人还没有商户账号，所以这条路由不挂 auth 中间件（§11.4）。
+/// 申请单不存密码；审批通过后由邀请链接设密（邮件通道待建）。
+pub async fn submit_application(
+    State(state): State<GatewayState>,
+    Json(body): Json<SubmitApplicationBody>,
+) -> Result<Envelope<SubmitApplicationReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .submit_merchant_application(SubmitMerchantApplicationRequest {
+            shop_name: body.shop_name,
+            username: body.username,
+            email: body.email,
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal("identity 响应缺少 status"));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::created(SubmitApplicationReply { id: reply.id }))
 }

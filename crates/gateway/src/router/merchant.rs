@@ -12,6 +12,8 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
         .route("/merchant/auth/login", post(merchant::login))
         .route("/merchant/auth/logout", post(merchant::logout))
+        // 入驻申请是公开接口：申请人还没有商户账号（§11.4）
+        .route("/merchant/applications", post(merchant::submit_application))
         .route(
             "/merchant/auth/me",
             // route_layer 只作用在这条路由：login / logout 不能被拦住

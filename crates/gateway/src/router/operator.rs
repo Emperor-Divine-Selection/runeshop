@@ -1,11 +1,12 @@
 use axum::{
     Router, middleware,
-    routing::{get, post},
+    routing::{MethodRouter, get, post},
 };
 use common::role::Role;
 
 use crate::handler::operator;
 use crate::middleware::auth::auth_middleware;
+use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
@@ -20,4 +21,48 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 auth_middleware,
             )),
         )
+        .route(
+            "/operator/merchant-applications",
+            guarded(
+                get(operator::list_applications),
+                &state,
+                "merchant_application.list",
+            ),
+        )
+        .route(
+            "/operator/merchant-applications/{id}/approve",
+            guarded(
+                post(operator::approve_application),
+                &state,
+                "merchant_application.review",
+            ),
+        )
+        .route(
+            "/operator/merchant-applications/{id}/reject",
+            guarded(
+                post(operator::reject_application),
+                &state,
+                "merchant_application.review",
+            ),
+        )
+}
+
+/// 运营端受保护路由：认证 + 权限两层。
+///
+/// 顺序不能反 —— axum 的 layer 是「后加的先跑」，auth 必须在 permission 外层，
+/// 否则 permission 拿不到 auth 注入的 CurrentUser（会当场返 500，不会静默放行）。
+fn guarded(
+    route: MethodRouter<GatewayState>,
+    state: &GatewayState,
+    permission: &'static str,
+) -> MethodRouter<GatewayState> {
+    route
+        .route_layer(middleware::from_fn_with_state(
+            (state.clone(), permission),
+            require_permission,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            (state.clone(), Role::Operator),
+            auth_middleware,
+        ))
 }

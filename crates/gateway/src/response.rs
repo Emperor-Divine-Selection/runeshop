@@ -32,6 +32,13 @@ impl<T: Serialize> Envelope<T> {
         Self::with_status(StatusCode::CREATED, data)
     }
 
+    /// 成功 + 分页信息：`data` 只放资源，分页只进 `meta`（§5）。
+    pub fn ok_with_meta(data: T, meta: Meta) -> Self {
+        let mut envelope = Self::with_status(StatusCode::OK, data);
+        envelope.body.meta = meta;
+        envelope
+    }
+
     /// 业务失败：HTTP 200 + 响应体里的 code/message，`data` 恒为 null。
     ///
     /// 业务状态由 identity 的 `BusinessStatus` 原样带过来，gateway 不重新解释。
@@ -124,6 +131,27 @@ mod tests {
 
         assert!(json["data"].is_null(), "body: {json}");
         assert_eq!(json["code"], 0, "body: {json}");
+    }
+
+    /// 分页信息进 meta，不混进 data。
+    #[tokio::test]
+    async fn ok_with_meta_serializes_pagination() {
+        let meta = Meta {
+            total: Some(42),
+            page: Some(2),
+            page_size: Some(10),
+        };
+
+        let response = Envelope::ok_with_meta(Vec::<String>::new(), meta).into_response();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+
+        assert_eq!(json["data"], serde_json::json!([]), "body: {json}");
+        assert_eq!(json["meta"]["total"], 42, "body: {json}");
+        assert_eq!(json["meta"]["page"], 2, "body: {json}");
+        assert_eq!(json["meta"]["page_size"], 10, "body: {json}");
     }
 
     /// 业务失败必须是 HTTP 200 + 信封里的 code，不能变成 4xx。

@@ -26,6 +26,9 @@
 
 **2026-11-26：运营端登录 / 资料也打通（bootstrap 建第一个超管），三端认证全部完成。**
 
+**2026-11-28：入驻审核链路打通（identity 4 个 rpc + gateway 4 个路由 + 权限中间件），
+审批通过建出的是「未激活账号」；设密邀请（邮件）仍未做。**
+
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
 | 旧口径（11-11 晚） | 定稿（11-12） |
@@ -459,6 +462,19 @@ type Api<T> = { code: number; message: string; data: T | null; meta: Meta; trace
 `permissions`：super_admin 返回 `["*"]`，reviewer 返回真实权限码。
 第一个超管由 bootstrap 创建（`BOOTSTRAP_ADMIN_*`，operators 非空则跳过）。
 
+### 入驻申请接口（2026-11-28 补）
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `POST /merchant/applications` | **公开**（申请人还没有账号） | `201 + {id}` | `1004` 待审重复 / `1003` 参数 |
+| `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` status 非法 |
+| `POST /operator/merchant-applications/{id}/approve` | operator + `merchant_application.review` | `data:{merchant_id}` | `1006` 已处理 / `1004` 跨表重名 |
+| `POST /operator/merchant-applications/{id}/reject` | operator + `merchant_application.review` | `data:null` | `1003` 原因为空 / `1006` 已处理 |
+
+- 列表查询：`?status=pending|approved|rejected&page=1&page_size=20`，空串 = 全部
+- `reviewer_id` 只能由 gateway 从 token 填，请求体里没有这个字段（§9.1）
+- 申请单状态用字符串出参（`pending` / `approved` / `rejected`），不把 proto 枚举号泄漏给前端
+
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
 
@@ -595,6 +611,19 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 
 另：**别拿 UUID v7 当"猜不到"的防线**。v7 前 48 位是毫秒时间戳，泄露注册时间；
 剩下约 74 位随机位虽然枚举不动，但「不可猜测」不是授权手段。
+
+### 9.2 权限中间件（2026-11-28 补）
+
+- 文件：`gateway/src/middleware/permission.rs`，**挂在 auth 的内层**
+- 取权限：按 `CurrentUser.role` 调 identity 的 `GetOperator` / `GetMerchant` ——
+  不新增 rpc，也**不把权限塞进 session**（§4.4：权限会变，session 活 24h）
+- 判定：`"*"` 放行（identity 已给 owner / super_admin 展开），否则**精确匹配**权限码；
+  不匹配 → `200 + 1005`
+- **layer 顺序**：axum 是「后加的先跑」，所以必须
+  `.route_layer(require_permission(...)).route_layer(auth_middleware(...))`
+  —— auth 在外层先跑，permission 才拿得到 `CurrentUser`
+- 拿不到 `CurrentUser` = 装配错误 → **500 + error 日志**，绝不静默放行
+- 顾客端没有权限体系；顾客路由误挂权限中间件时按 `1005` 处理并打 warn
 
 ---
 
@@ -938,7 +967,13 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       进度：三端 login / me / logout 全通（identity + gateway）；
             运营由 bootstrap 建第一个超管；Cookie 按端拆分（session_* 三个名字）
       验收：顾客 register / login；三端 login / me / logout 都通，`role` 各自正确（踩坑 94）
-- [ ] **3. 商户入驻审核**（当前，设计见 §11.4）← 下一个动作
+- [x] **3. 商户入驻审核** ✅ 2026-11-28（设计见 §11.4）
+      进度：identity 4 个 rpc（submit / list / approve 乐观抢单 / reject）；
+            gateway 4 个路由 + 权限中间件（`merchant_application.list` / `.review`，无权限 1005）；
+            审批通过 = 一个事务建 shops + merchants(owner, `password_hash = NULL`)
+      **未做**：邀请邮件（lettre + Mailpit）与设密链接 —— 通过后账号仍无法登录
+      验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id / reject 带 note；
+            重复审批 1006；收回 review 权限 → 1005；商户 Cookie 打运营接口 → 1002
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
