@@ -4,6 +4,7 @@ use sea_orm::DbErr;
 use thiserror::Error;
 
 use crate::service::credential::session::SessionError;
+use crate::service::credential::setup_token::SetupTokenError;
 use crate::service::credential::token::TokenError;
 use crate::store::error::StoreError;
 
@@ -29,6 +30,9 @@ pub enum ServiceError {
 
     #[error("[Technical] {0}")]
     Cache(#[from] SessionError),
+
+    #[error("[Technical] {0}")]
+    SetupToken(#[from] SetupTokenError),
 
     /// 数据不一致（比如商户的店铺不存在）—— 不是用户的问题，也不能静默
     #[error("[Technical] {0}")]
@@ -61,6 +65,7 @@ impl ServiceError {
             Self::Password(_) => ApiCode::Internal,
             Self::Token(_) => ApiCode::Internal,
             Self::Cache(_) => ApiCode::Internal,
+            Self::SetupToken(_) => ApiCode::Internal,
             Self::Internal(_) => ApiCode::Internal,
             Self::StateChanged(_) => ApiCode::StateChanged,
             Self::InvalidCredentials(_) => ApiCode::InvalidCredentials,
@@ -83,9 +88,8 @@ impl ServiceError {
             | Self::Password(_)
             | Self::Token(_)
             | Self::Cache(_)
-            | Self::Internal(_) => {
-                "服务暂时不可用"
-            }
+            | Self::SetupToken(_)
+            | Self::Internal(_) => "服务暂时不可用",
             Self::StateChanged(msg) => msg,
         }
     }

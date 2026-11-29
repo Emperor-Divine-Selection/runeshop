@@ -1,4 +1,5 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::Expr;
 use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
@@ -54,4 +55,24 @@ pub async fn find_by_email<C: ConnectionTrait>(
         .filter(Column::Email.eq(email))
         .one(db)
         .await?)
+}
+
+/// 只在「还没设过密码」时写入哈希，返回是否真的写入了。
+///
+/// `WHERE password_hash IS NULL` 是原子防线：两个并发的设密请求只有一个能成功，
+/// 另一个拿到 `false`，由 service 翻成 1006（和 approve 的乐观抢单同一思路）。
+pub async fn set_password_hash_if_null<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    password_hash: String,
+) -> Result<bool, StoreError> {
+    let result = Merchants::update_many()
+        .col_expr(Column::PasswordHash, Expr::value(password_hash))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .filter(Column::PasswordHash.is_null())
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
 }

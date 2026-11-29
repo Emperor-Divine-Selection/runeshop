@@ -2,11 +2,12 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::merchant::{login, me_merchant};
+use crate::service::merchant::{login, me_merchant, set_password};
 
 use super::{
     GetMerchantRequest, GetMerchantResponse, IdentityState, LoginMerchantRequest,
-    LoginMerchantResponse, ok_status, to_business_status, to_transport_status,
+    LoginMerchantResponse, SetMerchantPasswordRequest, SetMerchantPasswordResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -34,6 +35,27 @@ pub async fn login_merchant(
             Some(status) => Ok(Response::new(LoginMerchantResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn set_merchant_password(
+    grpc: &IdentityState,
+    request: Request<SetMerchantPasswordRequest>,
+) -> Result<Response<SetMerchantPasswordResponse>, Status> {
+    let input = request.into_inner();
+
+    let result = set_password(&grpc.db, &grpc.setup_tokens, &input.token, &input.password).await;
+
+    match result {
+        Ok(()) => Ok(Response::new(SetMerchantPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(SetMerchantPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

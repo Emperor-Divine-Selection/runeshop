@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::model::merchant_applications::Model;
 use crate::model::sea_orm_active_enums::ApplicationStatus;
+use crate::service::credential::{setup_token::SetupTokenStore, token::generate_token};
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{validate_email, validate_shop_name, validate_username};
@@ -97,6 +98,7 @@ pub async fn list<C: ConnectionTrait>(
 /// 店主账号 `password_hash = NULL`（未激活）—— 设密码走邀请链接（邮件通道待建）。
 pub async fn approve(
     db: &DatabaseConnection,
+    setup_tokens: &SetupTokenStore,
     application_id: Uuid,
     reviewer_id: Uuid,
 ) -> Result<Uuid, ServiceError> {
@@ -117,7 +119,9 @@ pub async fn approve(
         .await?
         .is_some()
     {
-        return Err(ServiceError::Conflict("该用户名已被其他商户占用".to_owned()));
+        return Err(ServiceError::Conflict(
+            "该用户名已被其他商户占用".to_owned(),
+        ));
     }
     if merchant::find_by_email(&txn, &application.email)
         .await?
@@ -159,6 +163,28 @@ pub async fn approve(
     .await?;
 
     txn.commit().await?;
+
+    // 审批已经落库；后面的 token 只是「邀请」这个副作用，失败不能反过来
+    // 把已成功的审批变成 500（§11.4：发信失败只记日志）
+    match generate_token() {
+        Ok(token) => match setup_tokens.issue(&token, merchant.id).await {
+            Ok(()) => tracing::info!(
+                merchant_id = %merchant.id,
+                setup_token = %token,
+                "商户未激活，已生成设密 token"
+            ),
+            Err(err) => tracing::error!(
+                merchant_id = %merchant.id,
+                error = %err,
+                "写入设密 token 失败"
+            ),
+        },
+        Err(err) => tracing::error!(
+            merchant_id = %merchant.id,
+            error = %err,
+            "生成设密 token 失败"
+        ),
+    }
 
     Ok(merchant.id)
 }

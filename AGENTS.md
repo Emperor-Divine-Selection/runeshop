@@ -29,6 +29,10 @@
 **2026-11-28：入驻审核链路打通（identity 4 个 rpc + gateway 4 个路由 + 权限中间件），
 审批通过建出的是「未激活账号」；设密邀请（邮件）仍未做。**
 
+**2026-11-29：商户激活链路打通 —— 审批提交后生成一次性 `setup` token（Valkey 7 天，
+`GETDEL` 单次消费），`POST /merchant/auth/setup-password` 设密后商户可正常登录。
+邀请邮件（lettre + Mailpit）仍未接，token 目前打在 identity 日志里。**
+
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
 | 旧口径（11-11 晚） | 定稿（11-12） |
@@ -470,10 +474,15 @@ type Api<T> = { code: number; message: string; data: T | null; meta: Meta; trace
 | `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` status 非法 |
 | `POST /operator/merchant-applications/{id}/approve` | operator + `merchant_application.review` | `data:{merchant_id}` | `1006` 已处理 / `1004` 跨表重名 |
 | `POST /operator/merchant-applications/{id}/reject` | operator + `merchant_application.review` | `data:null` | `1003` 原因为空 / `1006` 已处理 |
+| `POST /merchant/auth/setup-password` | **公开**（token 是凭据） | `200 + code:0` | `1006` 链接失效/已用/已激活；`1003` 密码太短 |
 
 - 列表查询：`?status=pending|approved|rejected&page=1&page_size=20`，空串 = 全部
 - `reviewer_id` 只能由 gateway 从 token 填，请求体里没有这个字段（§9.1）
 - 申请单状态用字符串出参（`pending` / `approved` / `rejected`），不把 proto 枚举号泄漏给前端
+- 审批通过（**事务提交之后**）生成 `setup:{token} → merchant:{id}`，Valkey 7 天；
+  设密时用 `GETDEL` 单次消费，写库再用 `WHERE password_hash IS NULL` 兜底
+- 设密顺序：**先校验密码、再消费 token** —— 弱密码不会把邀请链接烧掉
+- 目前 token 只打在 identity 日志（`setup_token=`），邀请邮件（lettre + Mailpit）待做
 
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
@@ -967,13 +976,15 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       进度：三端 login / me / logout 全通（identity + gateway）；
             运营由 bootstrap 建第一个超管；Cookie 按端拆分（session_* 三个名字）
       验收：顾客 register / login；三端 login / me / logout 都通，`role` 各自正确（踩坑 94）
-- [x] **3. 商户入驻审核** ✅ 2026-11-28（设计见 §11.4）
-      进度：identity 4 个 rpc（submit / list / approve 乐观抢单 / reject）；
-            gateway 4 个路由 + 权限中间件（`merchant_application.list` / `.review`，无权限 1005）；
-            审批通过 = 一个事务建 shops + merchants(owner, `password_hash = NULL`)
-      **未做**：邀请邮件（lettre + Mailpit）与设密链接 —— 通过后账号仍无法登录
-      验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id / reject 带 note；
-            重复审批 1006；收回 review 权限 → 1005；商户 Cookie 打运营接口 → 1002
+- [x] **3. 商户入驻审核 + 激活** ✅ 2026-11-29（设计见 §11.4）
+      进度：identity 5 个 rpc（submit / list / approve 乐观抢单 / reject / set-password）；
+            gateway 5 个路由 + 权限中间件（`merchant_application.list` / `.review`，无权限 1005）；
+            审批通过 = 一个事务建 shops + merchants(owner, `password_hash = NULL`)，提交后发 setup token；
+            设密 = `GETDEL` 单次消费 + `password_hash IS NULL` 兜底
+      **未做**：邀请邮件（lettre + Mailpit）、商户设密页面 —— token 目前只打日志
+      验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id → 日志拿 token（TTL 604800）
+            → 弱密码 1003（token 未烧）→ 设密成功 → 商户登录成功 → token 再用 1006；
+            已激活账号 + 新 token → 1006
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）

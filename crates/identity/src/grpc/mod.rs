@@ -5,6 +5,7 @@ use sea_orm::DatabaseConnection;
 use tonic::{Request, Response, Status};
 
 use crate::service::credential::session::SessionStore;
+use crate::service::credential::setup_token::SetupTokenStore;
 use crate::service::error::ServiceError;
 
 mod application;
@@ -22,6 +23,8 @@ include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
 pub struct IdentityState {
     pub db: DatabaseConnection,
     pub sessions: SessionStore,
+    /// 邀请链接用的一次性 token（`setup:{token}`）
+    pub setup_tokens: SetupTokenStore,
 }
 
 /// 这个 impl 块只是**路由表**：每个方法一行，转发到对应角色的子模块。
@@ -49,6 +52,13 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<LoginMerchantRequest>,
     ) -> Result<Response<LoginMerchantResponse>, Status> {
         merchant::login_merchant(self, request).await
+    }
+
+    async fn set_merchant_password(
+        &self,
+        request: Request<SetMerchantPasswordRequest>,
+    ) -> Result<Response<SetMerchantPasswordResponse>, Status> {
+        merchant::set_merchant_password(self, request).await
     }
 
     async fn login_operator(

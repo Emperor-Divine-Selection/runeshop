@@ -1,14 +1,17 @@
-use common::password::verify_password;
+use common::password::{hash_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
 
 use crate::model::sea_orm_active_enums::MerchantStatus;
 use crate::service::LoginInput;
-use crate::service::credential::{session::SessionStore, token::generate_token};
+use crate::service::credential::{
+    session::SessionStore, setup_token::SetupTokenStore, token::generate_token,
+};
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
-use crate::store::merchant::{find_by_id, find_by_username};
+use crate::service::validate::validate_password;
+use crate::store::merchant::{find_by_id, find_by_username, set_password_hash_if_null};
 use crate::store::{merchant_role, merchant_role_permission, shop};
 
 /// 商户登录。
@@ -53,6 +56,50 @@ pub async fn login<C: ConnectionTrait>(
     Ok(token)
 }
 
+/// 用邀请 token 设置密码（激活账号）。
+///
+/// 顺序是刻意的：
+/// 1. **先校验密码** —— 纯计算、无副作用；密码不合格时 token 还没被消费
+/// 2. `take` 原子地取走 token —— 并发请求只有一个能拿到
+/// 3. 查账号、判状态
+/// 4. 写库用 `WHERE password_hash IS NULL` 兜底 —— 第二次激活必然失败
+pub async fn set_password<C: ConnectionTrait>(
+    db: &C,
+    setup_tokens: &SetupTokenStore,
+    token: &str,
+    password: &str,
+) -> Result<(), ServiceError> {
+    validate_password(password)?;
+
+    let Some(merchant_id) = setup_tokens.take(token).await? else {
+        return Err(ServiceError::StateChanged(
+            "邀请链接已失效或已被使用，请联系运营重发".to_owned(),
+        ));
+    };
+
+    let Some(merchant) = find_by_id(db, merchant_id).await? else {
+        tracing::warn!(%merchant_id, "setup token 指向的商户不存在");
+        return Err(ServiceError::StateChanged(
+            "邀请链接已失效，请联系运营重发".to_owned(),
+        ));
+    };
+
+    if merchant.password_hash.is_some() {
+        return Err(ServiceError::StateChanged(
+            "账号已激活，请直接登录".to_owned(),
+        ));
+    }
+
+    let password_hash = hash_password(password)?;
+    let updated = set_password_hash_if_null(db, merchant_id, password_hash).await?;
+    if !updated {
+        return Err(ServiceError::StateChanged(
+            "账号已激活，请直接登录".to_owned(),
+        ));
+    }
+
+    Ok(())
+}
 
 /// 商户资料：账号 + 店铺 + 权限（`/merchant/me` 用这个）。
 #[derive(Debug)]

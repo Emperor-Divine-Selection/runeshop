@@ -7,7 +7,8 @@ use crate::{
     cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
     error::ApiError,
     grpc::{
-        GetMerchantRequest, LoginMerchantRequest, LogoutRequest, SubmitMerchantApplicationRequest,
+        GetMerchantRequest, LoginMerchantRequest, LogoutRequest, SetMerchantPasswordRequest,
+        SubmitMerchantApplicationRequest,
     },
     middleware::CurrentUser,
     response::Envelope,
@@ -133,6 +134,40 @@ pub async fn me(
         shop_name: reply.shop_name,
         permissions: reply.permissions,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct SetPasswordBody {
+    pub token: String,
+    pub password: String,
+}
+
+/// 邀请链接设密：**公开接口**，token 本身就是凭据。
+///
+/// 成功只回 `code: 0` —— 不自动登录，商户回到登录页用新密码登录
+/// （和 register 不自动登录是同一条纪律，§7）。
+pub async fn setup_password(
+    State(state): State<GatewayState>,
+    Json(body): Json<SetPasswordBody>,
+) -> Result<Envelope<()>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .set_merchant_password(SetMerchantPasswordRequest {
+            token: body.token,
+            password: body.password,
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal("identity 响应缺少 status"));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::ok(()))
 }
 
 #[derive(Deserialize)]

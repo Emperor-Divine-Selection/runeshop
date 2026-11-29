@@ -11,6 +11,10 @@ use tonic::transport::Server;
 use crate::grpc::IdentityState;
 use crate::grpc::identity_service_server::IdentityServiceServer;
 use crate::service::credential::session::SessionStore;
+use crate::service::credential::setup_token::SetupTokenStore;
+
+/// 邀请链接的有效期（§11.4：7 天）。
+const SETUP_TOKEN_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -29,6 +33,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let ttl = ttl_seconds.parse::<u64>()?;
     let sessions = SessionStore::connect(&valkey_url, ttl).await?;
+    let setup_tokens = SetupTokenStore::connect(&valkey_url, SETUP_TOKEN_TTL_SECONDS).await?;
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
@@ -40,7 +45,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let addr: std::net::SocketAddr = grpc_addr.parse()?;
 
     Server::builder()
-        .add_service(IdentityServiceServer::new(IdentityState { db, sessions }))
+        .add_service(IdentityServiceServer::new(IdentityState {
+            db,
+            sessions,
+            setup_tokens,
+        }))
         .add_service(reflection)
         .serve(addr)
         .await?;

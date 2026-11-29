@@ -7,10 +7,10 @@ use crate::service::application::{SubmitInput, approve, list, reject, submit};
 
 use super::{
     ApproveMerchantApplicationRequest, ApproveMerchantApplicationResponse, IdentityState,
-    ListMerchantApplicationsRequest, ListMerchantApplicationsResponse,
+    ListMerchantApplicationsRequest, ListMerchantApplicationsResponse, MerchantApplication,
     RejectMerchantApplicationRequest, RejectMerchantApplicationResponse,
-    MerchantApplication, SubmitMerchantApplicationRequest, SubmitMerchantApplicationResponse,
-    ok_status, to_business_status, to_transport_status,
+    SubmitMerchantApplicationRequest, SubmitMerchantApplicationResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn submit_merchant_application(
@@ -117,7 +117,7 @@ pub async fn approve_merchant_application(
     let reviewer_id = Uuid::parse_str(&input.reviewer_id)
         .map_err(|_| Status::invalid_argument("reviewer_id 不是合法 UUID"))?;
 
-    let result = approve(&grpc.db, application_id, reviewer_id).await;
+    let result = approve(&grpc.db, &grpc.setup_tokens, application_id, reviewer_id).await;
 
     match result {
         Ok(merchant_id) => Ok(Response::new(ApproveMerchantApplicationResponse {
