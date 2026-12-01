@@ -18,12 +18,9 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     type Rejection = Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        let Some(peer) = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|info| info.0)
-        else {
-            return Ok(Self(None));
+        let peer = match parts.extensions.get::<ConnectInfo<SocketAddr>>() {
+            Some(info) => info.0,
+            None => return Ok(Self(None)),
         };
 
         let peer_ip = peer.ip().to_canonical();
@@ -40,5 +37,5 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
 fn forwarded_ip(parts: &Parts) -> Option<IpAddr> {
     let value = parts.headers.get("x-forwarded-for")?.to_str().ok()?;
     let last = value.rsplit(',').next()?.trim();
-    last.parse().ok()
+    last.parse::<IpAddr>().map(|ip| ip.to_canonical()).ok()
 }

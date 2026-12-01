@@ -176,10 +176,11 @@ end
 return count
 "#;
 
-/// 同一个 IP 的失败账号集合：SADD 成员、首次设 TTL，返回集合大小。
+/// 同一个 IP 的失败账号集合：SADD 成员；只有 key 还没有 TTL 时才设置（固定窗口），
+/// 返回集合大小。
 const IP_INCREMENT_SCRIPT: &str = r#"
-local added = redis.call('SADD', KEYS[1], ARGV[1])
-if added == 1 then
+redis.call('SADD', KEYS[1], ARGV[1])
+if redis.call('TTL', KEYS[1]) == -1 then
     redis.call('EXPIRE', KEYS[1], ARGV[2])
 end
 return redis.call('SCARD', KEYS[1])
