@@ -17,6 +17,7 @@ dotenvy = "0.15.7"
 getrandom = "0.4.3"
 redis = { version = "1.8.2", default-features = false, features = [
     "connection-manager",
+    "script",
     "tokio-comp",
 ] }
 sea-orm = { workspace = true }

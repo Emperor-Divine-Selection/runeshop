@@ -7,7 +7,9 @@ use uuid::Uuid;
 
 use crate::model::sea_orm_active_enums::OperatorStatus;
 use crate::service::LoginInput;
-use crate::service::credential::{session::SessionStore, token::generate_token};
+use crate::service::credential::{
+    login_attempt::LoginAttemptStore, session::SessionStore, token::generate_token,
+};
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{validate_email, validate_password, validate_username};
@@ -22,11 +24,16 @@ const BOOTSTRAP_PASSWORD: &str = "BOOTSTRAP_ADMIN_PASSWORD";
 pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
+    attempts: &LoginAttemptStore,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
+    // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
+    attempts.ensure_allowed(Role::Operator, &username).await?;
+
     let Some(operator) = find_by_username(db, &username).await? else {
+        attempts.record_failure(Role::Operator, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -34,12 +41,14 @@ pub async fn login<C: ConnectionTrait>(
 
     // 未激活（还没设密码）与密码错返回同一条错误，防账号枚举
     let Some(password_hash) = operator.password_hash.as_deref() else {
+        attempts.record_failure(Role::Operator, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(password_hash, &input.password)? {
+        attempts.record_failure(Role::Operator, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -49,6 +58,9 @@ pub async fn login<C: ConnectionTrait>(
     if operator.status != OperatorStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
     }
+
+    // 成功才清零：失败分支一个都不能清
+    attempts.clear(Role::Operator, &username).await;
 
     let token = generate_token()?;
     session.save(&token, Role::Operator, &operator.id).await?;

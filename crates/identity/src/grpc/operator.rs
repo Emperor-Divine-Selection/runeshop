@@ -18,6 +18,7 @@ pub async fn login_operator(
     let result = login(
         &grpc.db,
         &grpc.sessions,
+        &grpc.login_attempts,
         LoginInput {
             username: input.username,
             password: input.password,

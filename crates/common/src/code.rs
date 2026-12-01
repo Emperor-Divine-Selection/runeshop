@@ -8,6 +8,7 @@ pub enum ApiCode {
     Conflict = 1004,
     NoPermission = 1005,
     StateChanged = 1006,
+    TooManyAttempts = 1007,
     Internal = 5000,
 }
 
@@ -24,6 +25,7 @@ mod tests {
         assert_eq!(ApiCode::Conflict as i32, 1004);
         assert_eq!(ApiCode::NoPermission as i32, 1005);
         assert_eq!(ApiCode::StateChanged as i32, 1006);
+        assert_eq!(ApiCode::TooManyAttempts as i32, 1007);
         assert_eq!(ApiCode::Internal as i32, 5000);
     }
 }

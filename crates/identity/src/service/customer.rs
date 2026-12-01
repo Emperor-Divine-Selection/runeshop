@@ -5,7 +5,9 @@ use uuid::Uuid;
 
 use crate::model::customers::Model;
 use crate::service::LoginInput;
-use crate::service::credential::{session::SessionStore, token::generate_token};
+use crate::service::credential::{
+    login_attempt::LoginAttemptStore, session::SessionStore, token::generate_token,
+};
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{validate_email, validate_password, validate_username};
@@ -61,23 +63,31 @@ pub async fn register<C: ConnectionTrait>(
 pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
+    attempts: &LoginAttemptStore,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
+    // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
+    attempts.ensure_allowed(Role::Customer, &username).await?;
+
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51），
     // 否则等于送攻击者一个「这个用户名存在吗」的查询接口。
     let Some(customer) = find_by_username(db, &username).await? else {
+        attempts.record_failure(Role::Customer, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(&customer.password_hash, &input.password)? {
+        attempts.record_failure(Role::Customer, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     }
+
+    attempts.clear(Role::Customer, &username).await;
 
     // 顺序纪律（踩坑 78）：先算 token、判完所有条件，**最后**才写外部系统。
     // 反过来写就是「登录失败但 Valkey 里留了一个 24h 的孤儿 token」。

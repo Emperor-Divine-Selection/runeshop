@@ -50,6 +50,10 @@ pub enum ServiceError {
     /// 没登录 / 登录失效 —— 跳登录页（1002）。
     #[error("[Unauthorized] {0}")]
     Unauthorized(String),
+
+    /// 失败次数过多，账号临时锁定 —— 等一会儿再试（1007）。
+    #[error("[TooManyAttempts] {0}")]
+    TooManyAttempts(String),
 }
 
 impl ServiceError {
@@ -70,6 +74,7 @@ impl ServiceError {
             Self::StateChanged(_) => ApiCode::StateChanged,
             Self::InvalidCredentials(_) => ApiCode::InvalidCredentials,
             Self::Unauthorized(_) => ApiCode::Unauthorized,
+            Self::TooManyAttempts(_) => ApiCode::TooManyAttempts,
         }
     }
 
@@ -83,7 +88,8 @@ impl ServiceError {
             Self::InvalidParams(msg)
             | Self::Conflict(msg)
             | Self::InvalidCredentials(msg)
-            | Self::Unauthorized(msg) => msg,
+            | Self::Unauthorized(msg)
+            | Self::TooManyAttempts(msg) => msg,
             Self::Database(_)
             | Self::Password(_)
             | Self::Token(_)

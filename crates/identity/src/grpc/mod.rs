@@ -4,6 +4,7 @@ use common::role::Role as DomainRole;
 use sea_orm::DatabaseConnection;
 use tonic::{Request, Response, Status};
 
+use crate::service::credential::login_attempt::LoginAttemptStore;
 use crate::service::credential::session::SessionStore;
 use crate::service::credential::setup_token::SetupTokenStore;
 use crate::service::error::ServiceError;
@@ -25,6 +26,8 @@ pub struct IdentityState {
     pub sessions: SessionStore,
     /// 邀请链接用的一次性 token（`setup:{token}`）
     pub setup_tokens: SetupTokenStore,
+    /// 登录失败计数（`login:fail:{role}:{username}`）
+    pub login_attempts: LoginAttemptStore,
 }
 
 /// 这个 impl 块只是**路由表**：每个方法一行，转发到对应角色的子模块。

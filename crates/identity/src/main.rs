@@ -10,6 +10,9 @@ use tonic::transport::Server;
 
 use crate::grpc::IdentityState;
 use crate::grpc::identity_service_server::IdentityServiceServer;
+use crate::service::credential::login_attempt::{
+    LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore,
+};
 use crate::service::credential::session::SessionStore;
 use crate::service::credential::setup_token::SetupTokenStore;
 
@@ -34,6 +37,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let ttl = ttl_seconds.parse::<u64>()?;
     let sessions = SessionStore::connect(&valkey_url, ttl).await?;
     let setup_tokens = SetupTokenStore::connect(&valkey_url, SETUP_TOKEN_TTL_SECONDS).await?;
+    let login_attempts =
+        LoginAttemptStore::connect(&valkey_url, LOGIN_FAILURE_WINDOW_SECONDS).await?;
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
@@ -49,6 +54,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             db,
             sessions,
             setup_tokens,
+            login_attempts,
         }))
         .add_service(reflection)
         .serve(addr)

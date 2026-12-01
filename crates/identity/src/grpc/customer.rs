@@ -52,6 +52,7 @@ pub async fn login_customer(
     let result = login(
         &grpc.db,
         &grpc.sessions,
+        &grpc.login_attempts,
         LoginInput {
             username: input.username,
             password: input.password,

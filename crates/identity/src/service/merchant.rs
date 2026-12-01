@@ -6,7 +6,8 @@ use uuid::Uuid;
 use crate::model::sea_orm_active_enums::MerchantStatus;
 use crate::service::LoginInput;
 use crate::service::credential::{
-    session::SessionStore, setup_token::SetupTokenStore, token::generate_token,
+    login_attempt::LoginAttemptStore, session::SessionStore, setup_token::SetupTokenStore,
+    token::generate_token,
 };
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
@@ -20,12 +21,17 @@ use crate::store::{merchant_role, merchant_role_permission, shop};
 pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
+    attempts: &LoginAttemptStore,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
+    // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
+    attempts.ensure_allowed(Role::Merchant, &username).await?;
+
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51）
     let Some(merchant) = find_by_username(db, &username).await? else {
+        attempts.record_failure(Role::Merchant, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -34,12 +40,14 @@ pub async fn login<C: ConnectionTrait>(
     // 未激活（还没通过邀请链接设密码）：同样返回「用户名或密码错误」，
     // 否则等于告诉攻击者「这个账号存在，只是没激活」
     let Some(password_hash) = merchant.password_hash.as_deref() else {
+        attempts.record_failure(Role::Merchant, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(password_hash, &input.password)? {
+        attempts.record_failure(Role::Merchant, &username).await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -49,6 +57,9 @@ pub async fn login<C: ConnectionTrait>(
     if merchant.status != MerchantStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
     }
+
+    // 成功才清零：失败分支一个都不能清
+    attempts.clear(Role::Merchant, &username).await;
 
     let token = generate_token()?;
     session.save(&token, Role::Merchant, &merchant.id).await?;
