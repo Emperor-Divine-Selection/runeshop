@@ -1,1 +1,49 @@
 include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
+
+use std::net::IpAddr;
+
+use common::metadata::CLIENT_IP;
+use tonic::metadata::{Ascii, MetadataValue};
+
+/// 把客户端 IP 写进出站 gRPC 请求。
+///
+/// `None` 就什么都不写 —— identity 侧按 fail-open 处理（没有 IP 就不做 IP 限制）。
+pub fn attach_client_ip<T>(request: &mut tonic::Request<T>, ip: Option<IpAddr>) {
+    let Some(ip) = ip else {
+        return;
+    };
+
+    let value: MetadataValue<Ascii> = match MetadataValue::try_from(ip.to_string()) {
+        Ok(value) => value,
+        Err(_) => {
+            tracing::warn!(ip = %ip, "客户端 IP 无法写入 gRPC metadata");
+            return;
+        }
+    };
+
+    request.metadata_mut().insert(CLIENT_IP, value);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attaches_ip_to_metadata() {
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        let mut request = tonic::Request::new(());
+
+        attach_client_ip(&mut request, Some(ip));
+
+        assert_eq!(request.metadata().get(CLIENT_IP).unwrap(), "203.0.113.7");
+    }
+
+    #[test]
+    fn skips_missing_ip() {
+        let mut request = tonic::Request::new(());
+
+        attach_client_ip(&mut request, None);
+
+        assert!(request.metadata().get(CLIENT_IP).is_none());
+    }
+}

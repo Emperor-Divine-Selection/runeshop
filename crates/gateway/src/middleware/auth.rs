@@ -8,10 +8,10 @@ use common::code::ApiCode;
 use common::role::Role;
 
 use crate::{
-    cookie::session_cookie_name,
-    error::ApiError,
     grpc::{BusinessStatus, Role as ProtoRole, ValidateSessionRequest},
-    response::Envelope,
+    transport::cookie::session_cookie_name,
+    transport::error::ApiError,
+    transport::response::Envelope,
     state::GatewayState,
 };
 
@@ -40,7 +40,10 @@ pub async fn auth_middleware(
     };
 
     let mut client = state.identity.clone();
-    let reply = match client.validate_session(ValidateSessionRequest { token }).await {
+    let reply = match client
+        .validate_session(ValidateSessionRequest { token })
+        .await
+    {
         Ok(response) => response.into_inner(),
         Err(status) => return ApiError::from(status).into_response(),
     };

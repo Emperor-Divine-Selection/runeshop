@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use common::password::{hash_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
@@ -22,16 +24,21 @@ pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
     attempts: &LoginAttemptStore,
+    client_ip: Option<IpAddr>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
-    attempts.ensure_allowed(Role::Merchant, &username).await?;
+    attempts
+        .ensure_allowed(Role::Merchant, &username, client_ip)
+        .await?;
 
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51）
     let Some(merchant) = find_by_username(db, &username).await? else {
-        attempts.record_failure(Role::Merchant, &username).await;
+        attempts
+            .record_failure(Role::Merchant, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -40,14 +47,18 @@ pub async fn login<C: ConnectionTrait>(
     // 未激活（还没通过邀请链接设密码）：同样返回「用户名或密码错误」，
     // 否则等于告诉攻击者「这个账号存在，只是没激活」
     let Some(password_hash) = merchant.password_hash.as_deref() else {
-        attempts.record_failure(Role::Merchant, &username).await;
+        attempts
+            .record_failure(Role::Merchant, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(password_hash, &input.password)? {
-        attempts.record_failure(Role::Merchant, &username).await;
+        attempts
+            .record_failure(Role::Merchant, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));

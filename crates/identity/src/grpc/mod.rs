@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use common::code::ApiCode;
 // proto 生成的枚举也叫 Role，这里给领域角色起个别名避免撞名
 use common::role::Role as DomainRole;
@@ -28,6 +30,14 @@ pub struct IdentityState {
     pub setup_tokens: SetupTokenStore,
     /// 登录失败计数（`login:fail:{role}:{username}`）
     pub login_attempts: LoginAttemptStore,
+}
+
+/// 读 gateway 传来的客户端 IP。
+///
+/// 缺失 / 非 UTF-8 / 解析失败都返回 `None` —— 调用方按 fail-open 处理。
+pub fn client_ip(metadata: &tonic::metadata::MetadataMap) -> Option<IpAddr> {
+    let value = metadata.get(common::metadata::CLIENT_IP)?.to_str().ok()?;
+    value.parse().ok()
 }
 
 /// 这个 impl 块只是**路由表**：每个方法一行，转发到对应角色的子模块。

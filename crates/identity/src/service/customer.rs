@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use common::password::{hash_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
@@ -64,24 +66,31 @@ pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
     attempts: &LoginAttemptStore,
+    client_ip: Option<IpAddr>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
-    attempts.ensure_allowed(Role::Customer, &username).await?;
+    attempts
+        .ensure_allowed(Role::Customer, &username, client_ip)
+        .await?;
 
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51），
     // 否则等于送攻击者一个「这个用户名存在吗」的查询接口。
     let Some(customer) = find_by_username(db, &username).await? else {
-        attempts.record_failure(Role::Customer, &username).await;
+        attempts
+            .record_failure(Role::Customer, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(&customer.password_hash, &input.password)? {
-        attempts.record_failure(Role::Customer, &username).await;
+        attempts
+            .record_failure(Role::Customer, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));

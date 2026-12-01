@@ -7,10 +7,10 @@ use common::code::ApiCode;
 use common::role::Role;
 
 use crate::{
-    error::ApiError,
     grpc::{BusinessStatus, GetMerchantRequest, GetOperatorRequest},
+    transport::error::ApiError,
+    transport::response::Envelope,
     middleware::CurrentUser,
-    response::Envelope,
     state::GatewayState,
 };
 

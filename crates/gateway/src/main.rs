@@ -1,13 +1,12 @@
-mod cookie;
-mod error;
 mod grpc;
 mod handler;
+mod transport;
 mod middleware;
-mod response;
 mod router;
 mod state;
 
 use std::error::Error;
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use common::telemetry::log_init;
@@ -41,6 +40,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
 
     tracing::info!("gateway 监听 8080");
-    axum::serve(listener, router::app(state)).await?;
+    // 必须带 connect info，ClientIp 提取器才能拿到 TCP 对端地址
+    axum::serve(
+        listener,
+        router::app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

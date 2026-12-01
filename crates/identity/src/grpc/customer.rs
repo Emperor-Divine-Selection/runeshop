@@ -47,12 +47,14 @@ pub async fn login_customer(
     grpc: &IdentityState,
     request: Request<LoginCustomerRequest>,
 ) -> Result<Response<LoginCustomerResponse>, Status> {
+    let client_ip = super::client_ip(request.metadata());
     let input = request.into_inner();
 
     let result = login(
         &grpc.db,
         &grpc.sessions,
         &grpc.login_attempts,
+        client_ip,
         LoginInput {
             username: input.username,
             password: input.password,

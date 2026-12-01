@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use std::env;
 
 use common::password::{hash_password, verify_password};
@@ -25,15 +27,20 @@ pub async fn login<C: ConnectionTrait>(
     db: &C,
     session: &SessionStore,
     attempts: &LoginAttemptStore,
+    client_ip: Option<IpAddr>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
-    attempts.ensure_allowed(Role::Operator, &username).await?;
+    attempts
+        .ensure_allowed(Role::Operator, &username, client_ip)
+        .await?;
 
     let Some(operator) = find_by_username(db, &username).await? else {
-        attempts.record_failure(Role::Operator, &username).await;
+        attempts
+            .record_failure(Role::Operator, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -41,14 +48,18 @@ pub async fn login<C: ConnectionTrait>(
 
     // 未激活（还没设密码）与密码错返回同一条错误，防账号枚举
     let Some(password_hash) = operator.password_hash.as_deref() else {
-        attempts.record_failure(Role::Operator, &username).await;
+        attempts
+            .record_failure(Role::Operator, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
     };
 
     if !verify_password(password_hash, &input.password)? {
-        attempts.record_failure(Role::Operator, &username).await;
+        attempts
+            .record_failure(Role::Operator, &username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));

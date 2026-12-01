@@ -13,12 +13,14 @@ pub async fn login_operator(
     grpc: &IdentityState,
     request: Request<LoginOperatorRequest>,
 ) -> Result<Response<LoginOperatorResponse>, Status> {
+    let client_ip = super::client_ip(request.metadata());
     let input = request.into_inner();
 
     let result = login(
         &grpc.db,
         &grpc.sessions,
         &grpc.login_attempts,
+        client_ip,
         LoginInput {
             username: input.username,
             password: input.password,

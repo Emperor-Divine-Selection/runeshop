@@ -34,7 +34,9 @@
 邀请邮件（lettre + Mailpit）仍未接，token 目前打在 identity 日志里。**
 
 **2026-12-01：登录失败计数上线（三端共用，15 分钟窗口内 5 次 → `1007`）；
-key 按端隔离，计数读 / 写 / 清失败都 fail-open。IP 维度留到下一刀。**
+key 按端隔离，计数读 / 写 / 清失败都 fail-open。
+IP 维度同一天补上：数「同一 IP 失败过的不同账号数」（20 个 → `1007`），
+IP 由 gateway 取、经 gRPC metadata `x-client-ip` 传到 identity。**
 
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
@@ -382,6 +384,12 @@ type Api<T> = { code: number; message: string; data: T | null; meta: Meta; trace
 （`login:fail:{role}:{username}`）。15 分钟窗口内失败 5 次 → `1007`；
 成功登录清零；不存在用户同样计数（防枚举）。读 / 写 / 清计数失败都 fail-open
 （只记日志），计数器是防滥用，不是授权。
+
+**IP 维度（2026-12-01）**：数的是「同一个 IP 失败过的**不同账号数**」
+（`login:seen:ip:{ip}`，SET），15 分钟内 ≥ 20 → `1007`。
+不数失败次数，避免误伤 NAT 后面各自登录的用户；**登录成功不清 IP 集合**
+（否则一个正常账号就能把 IP 计数洗掉）。IP 来自 gateway 的 `x-client-ip`
+metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连只认对端地址。
 
 - `token 缺失` / `token 无效` / `token 过期` **合并为 1002**（前端动作相同）
 - **对内要清楚，对外要克制**：`StoreError` / `ServiceError` 想分多细分多细（进日志），

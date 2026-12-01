@@ -10,16 +10,18 @@ use common::role::Role;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
-    error::ApiError,
     grpc::{
         ApplicationStatus as ProtoApplicationStatus, ApproveMerchantApplicationRequest,
         BusinessStatus, GetOperatorRequest, ListMerchantApplicationsRequest, LoginOperatorRequest,
         LogoutRequest, MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
+        attach_client_ip,
     },
     middleware::CurrentUser,
-    response::Envelope,
     state::GatewayState,
+    transport::client_ip::ClientIp,
+    transport::cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
+    transport::error::ApiError,
+    transport::response::Envelope,
 };
 
 #[derive(Deserialize)]
@@ -31,17 +33,18 @@ pub struct LoginBody {
 /// 运营登录：成功只回 `code: 0`，凭据在 `session_operator` Cookie 里。
 pub async fn login(
     State(state): State<GatewayState>,
+    ClientIp(ip): ClientIp,
     Json(body): Json<LoginBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
-    let reply = client
-        .login_operator(LoginOperatorRequest {
-            username: body.username,
-            password: body.password,
-        })
-        .await?
-        .into_inner();
+    let mut request = tonic::Request::new(LoginOperatorRequest {
+        username: body.username,
+        password: body.password,
+    });
+    attach_client_ip(&mut request, ip);
+
+    let reply = client.login_operator(request).await?.into_inner();
 
     let Some(status) = reply.status else {
         return Err(ApiError::internal("identity 响应缺少 status"));

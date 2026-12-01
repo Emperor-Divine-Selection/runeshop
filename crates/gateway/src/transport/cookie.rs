@@ -3,7 +3,7 @@ use axum_extra::extract::cookie::{Cookie, SameSite};
 use common::role::Role;
 use cookie::time::Duration;
 
-use crate::error::ApiError;
+use crate::transport::error::ApiError;
 
 /// 三个端各用各的 Cookie 名 —— 浏览器不按端口隔离 Cookie（踩坑 105）。
 pub fn session_cookie_name(role: Role) -> &'static str {

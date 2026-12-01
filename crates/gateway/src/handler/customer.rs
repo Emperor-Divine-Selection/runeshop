@@ -4,12 +4,16 @@ use common::role::Role;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
-    error::ApiError,
-    grpc::{GetCustomerRequest, LoginCustomerRequest, LogoutRequest, RegisterCustomerRequest},
+    grpc::{
+        GetCustomerRequest, LoginCustomerRequest, LogoutRequest, RegisterCustomerRequest,
+        attach_client_ip,
+    },
     middleware::CurrentUser,
-    response::Envelope,
     state::GatewayState,
+    transport::client_ip::ClientIp,
+    transport::cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
+    transport::error::ApiError,
+    transport::response::Envelope,
 };
 
 #[derive(Deserialize)]
@@ -67,17 +71,18 @@ pub struct LoginBody {
 /// （否则同一个状态有两个来源，迟早漂移）。
 pub async fn login(
     State(state): State<GatewayState>,
+    ClientIp(ip): ClientIp,
     Json(body): Json<LoginBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
-    let reply = client
-        .login_customer(LoginCustomerRequest {
-            username: body.username,
-            password: body.password,
-        })
-        .await?
-        .into_inner();
+    let mut request = tonic::Request::new(LoginCustomerRequest {
+        username: body.username,
+        password: body.password,
+    });
+    attach_client_ip(&mut request, ip);
+
+    let reply = client.login_customer(request).await?.into_inner();
 
     let Some(status) = reply.status else {
         return Err(ApiError::internal("identity 响应缺少 status"));
