@@ -31,12 +31,15 @@
 
 **2026-11-29：商户激活链路打通 —— 审批提交后生成一次性 `setup` token（Valkey 7 天，
 `GETDEL` 单次消费），`POST /merchant/auth/setup-password` 设密后商户可正常登录。
-邀请邮件（lettre + Mailpit）仍未接，token 目前打在 identity 日志里。**
+当时邮件通道未接，token 先打在 identity 日志里。**
 
 **2026-12-01：登录失败计数上线（三端共用，15 分钟窗口内 5 次 → `1007`）；
 key 按端隔离，计数读 / 写 / 清失败都 fail-open。
 IP 维度同一天补上：数「同一 IP 失败过的不同账号数」（20 个 → `1007`），
 IP 由 gateway 取、经 gRPC metadata `x-client-ip` 传到 identity。**
+
+**2026-12-02：邀请邮件接通（lettre + Mailpit）—— 审批提交后把设密链接发到申请邮箱，
+失败只记日志；token 不再进日志。Mailpit 开发期在 `:8025`。**
 
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
@@ -499,7 +502,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 审批通过（**事务提交之后**）生成 `setup:{token} → merchant:{id}`，Valkey 7 天；
   设密时用 `GETDEL` 单次消费，写库再用 `WHERE password_hash IS NULL` 兜底
 - 设密顺序：**先校验密码、再消费 token** —— 弱密码不会把邀请链接烧掉
-- 目前 token 只打在 identity 日志（`setup_token=`），邀请邮件（lettre + Mailpit）待做
+- 审批提交后**发邀请邮件**到申请邮箱，链接 `{MERCHANT_APP_URL}/setup?token=...`；
+  发信失败只记日志，不影响审批。token 不再写日志
 
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
@@ -803,7 +807,8 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 已有的 `merchants.username` / `shops.name` 在别的表里。审批插入撞唯一约束 → `code 1004` + 回滚，
 申请保持 pending。低并发够用，但这是踩坑 52 的同类 TOCTOU，别当成数据库层面 100% 拦死。
 
-邮件：`lettre`（SMTP）；开发期 Mailpit（`axllent/mailpit`，1025 SMTP / 8025 Web UI）。
+邮件：`lettre`（SMTP，`SMTP_TLS=none|starttls`）；开发期 Mailpit
+（`ghcr.io/axllent/mailpit`，1025 SMTP / 8025 Web UI；本机 Docker Hub 拉不动，用 GHCR）。
 **发信必须在事务提交之后**，且发信失败只记日志、不影响审批结果（通知是副作用，不是主流程）。
 
 ### 11.5 权限组（运营 / 商户）
@@ -845,9 +850,12 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 | 密码 | `argon2`（唯一实现在 `common`） |
 | ID | `uuid`（**v7**） |
 | Cookie | `axum-extra`（feature `cookie`） |
-| 邮件 | `lettre` 0.11.24（SMTP）；开发期 Mailpit（`axllent/mailpit`，1025 SMTP / 8025 Web UI） |
+| 邮件 | `lettre` 0.11.24（`tokio1-rustls-tls`）；开发期 Mailpit（`ghcr.io/axllent/mailpit`，1025 SMTP / 8025 Web UI） |
 
 **明确不装**：Kafka、etcd / Consul、K8s、Jaeger、Envoy / Nginx、Redis Cluster。
+
+> 邮件：`SMTP_TLS=none` 只给开发期 Mailpit；生产改 `starttls`，代码同一套。
+> 正文必须显式 `ContentType::TEXT_PLAIN`，否则中文乱码（踩坑 130）。
 
 **硬规则：每个组件必须能答「为什么选它 / 不加它会出什么事」。**
 答不出来就不是选型，是收藏。
@@ -882,6 +890,11 @@ VALKEY_URL=redis://localhost:6379
 SESSION_TTL_SECONDS=86400
 IDENTITY_GRPC_ADDR=127.0.0.1:50051
 IDENTITY_GRPC_URL=http://127.0.0.1:50051
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_TLS=none
+MAIL_FROM=no-reply@runeshop.local
+MERCHANT_APP_URL=http://localhost:5174
 ```
 
 - **代码里 `env::var("X")` 的 X 必须和这里一字不差**（踩坑 7）
@@ -889,7 +902,9 @@ IDENTITY_GRPC_URL=http://127.0.0.1:50051
   —— 容器里则靠 compose 的 `environment:` 注入，`dotenvy::dotenv().ok()` 静默跳过
 - `POSTGRES_URL_MAINTENANCE` 指向 **`runeshop_ops`**，只给 `ensure_database` 用；业务服务不读它
 - `sea-orm-cli` 只认 `DATABASE_URL` → 所有 CLI 命令**必须显式传 `-u`**（踩坑 16）
-- 引导超管（`BOOTSTRAP_ADMIN_*`）等 `operators` 那一刀再定，现在不读这个键
+- 引导超管读 `BOOTSTRAP_ADMIN_USERNAME/EMAIL/PASSWORD`；`operators` 非空则跳过
+- `SMTP_TLS=none` 只给开发期 Mailpit；生产改 `starttls`，代码不变
+- `MERCHANT_APP_URL` 只用来拼邮件里的设密链接（商户端端口 `5174`）
 - 对象存储键名（`GARAGE_*`）随 §15 的 Garage 未决点一起定，**先不加**
 
 ---
@@ -996,12 +1011,13 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **3. 商户入驻审核 + 激活** ✅ 2026-11-29（设计见 §11.4）
       进度：identity 5 个 rpc（submit / list / approve 乐观抢单 / reject / set-password）；
             gateway 5 个路由 + 权限中间件（`merchant_application.list` / `.review`，无权限 1005）；
-            审批通过 = 一个事务建 shops + merchants(owner, `password_hash = NULL`)，提交后发 setup token；
+            审批通过 = 一个事务建 shops + merchants(owner, `password_hash = NULL`)，提交后
+            发 setup token + 邀请邮件（lettre，链接 `{MERCHANT_APP_URL}/setup?token=...`）
             设密 = `GETDEL` 单次消费 + `password_hash IS NULL` 兜底
-      **未做**：邀请邮件（lettre + Mailpit）、商户设密页面 —— token 目前只打日志
-      验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id → 日志拿 token（TTL 604800）
-            → 弱密码 1003（token 未烧）→ 设密成功 → 商户登录成功 → token 再用 1006；
-            已激活账号 + 新 token → 1006
+      **未做**：重发邀请、商户设密页面
+      验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id → Mailpit 收到邮件
+            → 邮件里拿 token（TTL 604800）→ 弱密码 1003（token 未烧）→ 设密成功
+            → 商户登录成功 → token 再用 1006；已激活账号 + 新 token → 1006
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1537,6 +1553,20 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `tonic-prost = "0.14.9"` —— 只有 `tonic` + `prost` + `tonic-prost-build` 仍不够。
     - **编辑器报 `OUT_DIR not set` 是 rust-analyzer 的局限**：它展开 `env!("OUT_DIR")` 时没有
       build script 的环境。判据永远是 `cargo check`，不是编辑器的红线。
+
+130. **⚠️ 邮件正文中文乱码：lettre 不会自动带 `Content-Type`（2026-12-02）**
+    - 主题正常（header 走 RFC 2047），正文却是 `ä½ ...`。原始邮件只有
+      `Content-Transfer-Encoding: base64`，没有 `Content-Type: text/plain; charset=utf-8`
+    - Mailpit / 客户端只能按默认编码猜，UTF-8 被当成 Latin-1
+    - 修法：`.header(ContentType::TEXT_PLAIN)`（`lettre::message::header::ContentType`）
+    - 判据：`curl localhost:8025/api/v1/message/<id>/raw | head` 看头部有没有 charset
+
+131. **⚠️ `SADD` 的返回值不代表「key 是新建的」（2026-12-02）**
+    - 想在「首次失败」设 TTL，写成 `if added == 1 then EXPIRE` 是错的：
+      `added` 表示「这个成员是新加的」，每加一个新账号都会把窗口续期，
+      固定窗口变成滑动窗口
+    - 正解：`if redis.call('TTL', KEYS[1]) == -1 then EXPIRE end`
+    - 同类：`INCR` 用 `count == 1` 判断新 key 是对的；换命令时先确认返回值语义
 
 ---
 

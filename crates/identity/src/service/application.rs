@@ -1,6 +1,7 @@
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
+use crate::mailer::Mailer;
 use crate::model::merchant_applications::Model;
 use crate::model::sea_orm_active_enums::ApplicationStatus;
 use crate::service::credential::{setup_token::SetupTokenStore, token::generate_token};
@@ -95,10 +96,12 @@ pub async fn list<C: ConnectionTrait>(
 
 /// 审批通过：一个事务里抢单 + 建店铺 + 建店主账号。
 ///
-/// 店主账号 `password_hash = NULL`（未激活）—— 设密码走邀请链接（邮件通道待建）。
+/// 提交后发邀请邮件；邮件失败只记日志，审批仍然成功（§11.4）。
 pub async fn approve(
     db: &DatabaseConnection,
     setup_tokens: &SetupTokenStore,
+    mailer: &Mailer,
+    merchant_app_url: &str,
     application_id: Uuid,
     reviewer_id: Uuid,
 ) -> Result<Uuid, ServiceError> {
@@ -164,15 +167,27 @@ pub async fn approve(
 
     txn.commit().await?;
 
-    // 审批已经落库；后面的 token 只是「邀请」这个副作用，失败不能反过来
-    // 把已成功的审批变成 500（§11.4：发信失败只记日志）
+    // 审批已经落库；后面的 token 和邮件都只是「邀请」这个副作用，
+    // 失败不能反过来把已成功的审批变成 500（§11.4）
     match generate_token() {
         Ok(token) => match setup_tokens.issue(&token, merchant.id).await {
-            Ok(()) => tracing::info!(
-                merchant_id = %merchant.id,
-                setup_token = %token,
-                "商户未激活，已生成设密 token"
-            ),
+            Ok(()) => {
+                tracing::info!(merchant_id = %merchant.id, "商户未激活，已生成设密 token");
+
+                let link = format!(
+                    "{}/setup?token={token}",
+                    merchant_app_url.trim_end_matches('/')
+                );
+
+                if let Err(err) = mailer.send_invite(&merchant.email, &link).await {
+                    tracing::error!(
+                        merchant_id = %merchant.id,
+                        email = %merchant.email,
+                        error = %err,
+                        "发送入驻邀请邮件失败"
+                    );
+                }
+            }
             Err(err) => tracing::error!(
                 merchant_id = %merchant.id,
                 error = %err,

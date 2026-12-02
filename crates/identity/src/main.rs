@@ -1,4 +1,5 @@
 mod grpc;
+mod mailer;
 mod model;
 mod service;
 mod store;
@@ -10,6 +11,7 @@ use tonic::transport::Server;
 
 use crate::grpc::IdentityState;
 use crate::grpc::identity_service_server::IdentityServiceServer;
+use crate::mailer::{Mailer, SmtpTls};
 use crate::service::credential::login_attempt::{
     LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore,
 };
@@ -40,6 +42,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let login_attempts =
         LoginAttemptStore::connect(&valkey_url, LOGIN_FAILURE_WINDOW_SECONDS).await?;
 
+    // 配置缺失 / 拼错都在启动时失败；这里不会真正连 SMTP
+    let smtp_host = std::env::var("SMTP_HOST")?;
+    let smtp_port: u16 = std::env::var("SMTP_PORT")?.parse()?;
+    let smtp_tls = SmtpTls::parse(&std::env::var("SMTP_TLS")?)?;
+    let mail_from = std::env::var("MAIL_FROM")?;
+    let mailer = Mailer::new(&smtp_host, smtp_port, &mail_from, smtp_tls)?;
+    let merchant_app_url = std::env::var("MERCHANT_APP_URL")?;
+
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
             env!("OUT_DIR"),
@@ -55,6 +65,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             sessions,
             setup_tokens,
             login_attempts,
+            mailer,
+            merchant_app_url,
         }))
         .add_service(reflection)
         .serve(addr)
