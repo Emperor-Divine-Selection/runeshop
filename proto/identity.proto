@@ -60,6 +60,11 @@ service IdentityService {
   rpc UpdateMerchantProfile(UpdateMerchantProfileRequest) returns (UpdateMerchantProfileResponse);
   rpc UpdateOperatorProfile(UpdateOperatorProfileRequest) returns (UpdateOperatorProfileResponse);
 
+  // 改密码：成功会踢掉该账号所有 session
+  rpc ChangeCustomerPassword(ChangeCustomerPasswordRequest) returns (ChangeCustomerPasswordResponse);
+  rpc ChangeMerchantPassword(ChangeMerchantPasswordRequest) returns (ChangeMerchantPasswordResponse);
+  rpc ChangeOperatorPassword(ChangeOperatorPasswordRequest) returns (ChangeOperatorPasswordResponse);
+
   // 商户入驻（§11.4）
   rpc SubmitMerchantApplication(SubmitMerchantApplicationRequest) returns (SubmitMerchantApplicationResponse);
   rpc ListMerchantApplications(ListMerchantApplicationsRequest)   returns (ListMerchantApplicationsResponse);
@@ -208,6 +213,37 @@ message UpdateOperatorProfileRequest {
 message UpdateOperatorProfileResponse {
   BusinessStatus status = 1;
   string nickname = 2;
+}
+
+// old_password 错 → 1001；new_password 太短 / 与旧密码相同 → 1003
+message ChangeCustomerPasswordRequest {
+  string user_id      = 1;
+  string old_password = 2;
+  string new_password = 3;
+}
+
+message ChangeCustomerPasswordResponse {
+  BusinessStatus status = 1;
+}
+
+message ChangeMerchantPasswordRequest {
+  string user_id      = 1;
+  string old_password = 2;
+  string new_password = 3;
+}
+
+message ChangeMerchantPasswordResponse {
+  BusinessStatus status = 1;
+}
+
+message ChangeOperatorPasswordRequest {
+  string user_id      = 1;
+  string old_password = 2;
+  string new_password = 3;
+}
+
+message ChangeOperatorPasswordResponse {
+  BusinessStatus status = 1;
 }
 
 message LogoutRequest {

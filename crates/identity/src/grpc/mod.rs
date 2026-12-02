@@ -135,6 +135,27 @@ impl identity_service_server::IdentityService for IdentityState {
         operator::update_operator_profile(self, request).await
     }
 
+    async fn change_customer_password(
+        &self,
+        request: Request<ChangeCustomerPasswordRequest>,
+    ) -> Result<Response<ChangeCustomerPasswordResponse>, Status> {
+        customer::change_customer_password(self, request).await
+    }
+
+    async fn change_merchant_password(
+        &self,
+        request: Request<ChangeMerchantPasswordRequest>,
+    ) -> Result<Response<ChangeMerchantPasswordResponse>, Status> {
+        merchant::change_merchant_password(self, request).await
+    }
+
+    async fn change_operator_password(
+        &self,
+        request: Request<ChangeOperatorPasswordRequest>,
+    ) -> Result<Response<ChangeOperatorPasswordResponse>, Status> {
+        operator::change_operator_password(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,

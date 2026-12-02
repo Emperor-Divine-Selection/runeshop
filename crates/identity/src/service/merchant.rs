@@ -17,6 +17,7 @@ use crate::service::validate::{validate_nickname, validate_password};
 use crate::store::merchant::{
     find_by_id, find_by_username, set_password_hash_if_null,
     update_nickname as update_merchant_nickname,
+    update_password_hash as update_merchant_password_hash,
 };
 use crate::store::{merchant_role, merchant_role_permission, shop};
 
@@ -208,4 +209,45 @@ pub async fn update_nickname<C: ConnectionTrait>(
     }
 
     Ok(nickname)
+}
+
+/// 改密码：校验旧密码，更新 hash，并把该账号所有 session 踢下线。
+pub async fn change_password<C: ConnectionTrait>(
+    db: &C,
+    sessions: &SessionStore,
+    merchant_id: Uuid,
+    old_password: &str,
+    new_password: &str,
+) -> Result<(), ServiceError> {
+    let Some(merchant) = find_by_id(db, merchant_id).await? else {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    };
+    if merchant.status != MerchantStatus::Active {
+        return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
+    }
+
+    let Some(password_hash) = merchant.password_hash.as_deref() else {
+        return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
+    };
+    if !verify_password(password_hash, old_password)? {
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
+    validate_password(new_password)?;
+    if new_password == old_password {
+        return Err(ServiceError::InvalidParams(
+            "新密码不能与旧密码相同".to_owned(),
+        ));
+    }
+
+    let password_hash = hash_password(new_password)?;
+
+    sessions.bump_version(Role::Merchant, &merchant_id).await?;
+
+    let updated = update_merchant_password_hash(db, merchant_id, password_hash).await?;
+    if !updated {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    }
+
+    Ok(())
 }

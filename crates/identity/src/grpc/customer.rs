@@ -2,13 +2,15 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::customer::{RegisterInput, login, me, register, update_nickname};
+use crate::service::customer::{
+    RegisterInput, change_password, login, me, register, update_nickname,
+};
 
 use super::{
-    GetCustomerRequest, GetCustomerResponse, IdentityState, LoginCustomerRequest,
-    LoginCustomerResponse, RegisterCustomerRequest, RegisterCustomerResponse,
-    UpdateCustomerProfileRequest, UpdateCustomerProfileResponse, ok_status, to_business_status,
-    to_transport_status,
+    ChangeCustomerPasswordRequest, ChangeCustomerPasswordResponse, GetCustomerRequest,
+    GetCustomerResponse, IdentityState, LoginCustomerRequest, LoginCustomerResponse,
+    RegisterCustomerRequest, RegisterCustomerResponse, UpdateCustomerProfileRequest,
+    UpdateCustomerProfileResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn register_customer(
@@ -126,6 +128,37 @@ pub async fn update_customer_profile(
             Some(status) => Ok(Response::new(UpdateCustomerProfileResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn change_customer_password(
+    grpc: &IdentityState,
+    request: Request<ChangeCustomerPasswordRequest>,
+) -> Result<Response<ChangeCustomerPasswordResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+
+    let result = change_password(
+        &grpc.db,
+        &grpc.sessions,
+        id,
+        &input.old_password,
+        &input.new_password,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ChangeCustomerPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ChangeCustomerPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

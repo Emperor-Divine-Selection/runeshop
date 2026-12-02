@@ -2,12 +2,13 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::operator::{login, me_operator, update_nickname};
+use crate::service::operator::{change_password, login, me_operator, update_nickname};
 
 use super::{
-    GetOperatorRequest, GetOperatorResponse, IdentityState, LoginOperatorRequest,
-    LoginOperatorResponse, UpdateOperatorProfileRequest, UpdateOperatorProfileResponse, ok_status,
-    to_business_status, to_transport_status,
+    ChangeOperatorPasswordRequest, ChangeOperatorPasswordResponse, GetOperatorRequest,
+    GetOperatorResponse, IdentityState, LoginOperatorRequest, LoginOperatorResponse,
+    UpdateOperatorProfileRequest, UpdateOperatorProfileResponse, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn login_operator(
@@ -94,6 +95,37 @@ pub async fn update_operator_profile(
             Some(status) => Ok(Response::new(UpdateOperatorProfileResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn change_operator_password(
+    grpc: &IdentityState,
+    request: Request<ChangeOperatorPasswordRequest>,
+) -> Result<Response<ChangeOperatorPasswordResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+
+    let result = change_password(
+        &grpc.db,
+        &grpc.sessions,
+        id,
+        &input.old_password,
+        &input.new_password,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ChangeOperatorPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ChangeOperatorPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 use crate::{
     grpc::{
         ApplicationStatus as ProtoApplicationStatus, ApproveMerchantApplicationRequest,
-        BusinessStatus, GetOperatorRequest, ListMerchantApplicationsRequest, LoginOperatorRequest,
-        LogoutRequest, MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
+        BusinessStatus, ChangeOperatorPasswordRequest, GetOperatorRequest,
+        ListMerchantApplicationsRequest, LoginOperatorRequest, LogoutRequest,
+        MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
         UpdateOperatorProfileRequest, attach_client_ip,
     },
     middleware::CurrentUser,
@@ -349,4 +350,38 @@ pub async fn update_profile(
     Ok(Envelope::ok(UpdateProfileReply {
         nickname: reply.nickname,
     }))
+}
+
+#[derive(Deserialize)]
+pub struct ChangePasswordBody {
+    pub old_password: String,
+    pub new_password: String,
+}
+
+/// 改密码成功：清 Cookie —— session 版本已 +1，所有旧 token 都失效。
+pub async fn change_password(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<ChangePasswordBody>,
+) -> Result<Envelope<()>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .change_operator_password(ChangeOperatorPasswordRequest {
+            user_id: current.id,
+            old_password: body.old_password,
+            new_password: body.new_password,
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal("identity 响应缺少 status"));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let value = build_clear_cookie(Role::Operator)?;
+    Ok(Envelope::ok(()).header(SET_COOKIE, value))
 }

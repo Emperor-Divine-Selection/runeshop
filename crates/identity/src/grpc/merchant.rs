@@ -2,13 +2,15 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::merchant::{login, me_merchant, set_password, update_nickname};
+use crate::service::merchant::{
+    change_password, login, me_merchant, set_password, update_nickname,
+};
 
 use super::{
-    GetMerchantRequest, GetMerchantResponse, IdentityState, LoginMerchantRequest,
-    LoginMerchantResponse, SetMerchantPasswordRequest, SetMerchantPasswordResponse,
-    UpdateMerchantProfileRequest, UpdateMerchantProfileResponse, ok_status, to_business_status,
-    to_transport_status,
+    ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, GetMerchantRequest,
+    GetMerchantResponse, IdentityState, LoginMerchantRequest, LoginMerchantResponse,
+    SetMerchantPasswordRequest, SetMerchantPasswordResponse, UpdateMerchantProfileRequest,
+    UpdateMerchantProfileResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -118,6 +120,37 @@ pub async fn update_merchant_profile(
             Some(status) => Ok(Response::new(UpdateMerchantProfileResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn change_merchant_password(
+    grpc: &IdentityState,
+    request: Request<ChangeMerchantPasswordRequest>,
+) -> Result<Response<ChangeMerchantPasswordResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+
+    let result = change_password(
+        &grpc.db,
+        &grpc.sessions,
+        id,
+        &input.old_password,
+        &input.new_password,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ChangeMerchantPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ChangeMerchantPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

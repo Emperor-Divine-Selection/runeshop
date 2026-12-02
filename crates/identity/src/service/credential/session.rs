@@ -32,10 +32,12 @@ impl SessionStore {
     }
 
     pub async fn save(&self, token: &str, role: Role, user_id: &Uuid) -> Result<(), SessionError> {
+        // 把「当前版本」写进 token；改密码时版本 +1，旧 token 全部失效
+        let version = self.version(role, user_id).await?;
+
         let mut connection = self.connection.clone();
         let key = format!("session:{token}");
-        let role = role.as_str();
-        let value = format!("{role}:{user_id}");
+        let value = format!("{}:{user_id}:{version}", role.as_str());
         let _: () = connection.set_ex(key, value, self.ttl_seconds).await?;
         Ok(())
     }
@@ -44,22 +46,77 @@ impl SessionStore {
         let mut connection = self.connection.clone();
         let key = format!("session:{token}");
         let value: Option<String> = connection.get(key).await?;
-        let Some(token) = value else {
+        let Some(value) = value else {
             return Ok(None);
         };
-        let Some((role, user_id)) = token.split_once(":") else {
+
+        // 格式：{role}:{user_id}:{version}
+        let parts: Vec<&str> = value.split(':').collect();
+        if parts.len() != 3 {
             tracing::warn!(reason = "malformed_session_value", "session value 解析失败");
             return Ok(None);
-        };
-        let Some(role) = Role::parse(role) else {
+        }
+
+        let Some(role) = Role::parse(parts[0]) else {
             tracing::warn!(reason = "unknown_role", "session value 里的 role 不认识");
             return Ok(None);
         };
-        let Ok(user_id) = Uuid::parse_str(user_id) else {
+        let Ok(user_id) = Uuid::parse_str(parts[1]) else {
             tracing::warn!(reason = "bad_user_id", "session value 里的 user_id 不合法");
             return Ok(None);
         };
+        let Ok(token_version) = parts[2].parse::<u64>() else {
+            tracing::warn!(
+                reason = "bad_session_version",
+                "session value 里的版本号不合法"
+            );
+            return Ok(None);
+        };
+
+        // 版本对不上 = 改过密码 / 被踢下线
+        let current_version = self.version(role, &user_id).await?;
+        if token_version != current_version {
+            tracing::warn!(
+                role = role.as_str(),
+                %user_id,
+                token_version,
+                current_version,
+                "session 版本已过期"
+            );
+            return Ok(None);
+        }
+
         Ok(Some(SessionIdentity { role, user_id }))
+    }
+
+    /// 账号的当前 session 版本；没有记录 = 0。
+    async fn version(&self, role: Role, user_id: &Uuid) -> Result<u64, SessionError> {
+        let mut connection = self.connection.clone();
+        let key = version_key(role, user_id);
+
+        let value: Option<String> = connection.get(key).await?;
+        let Some(value) = value else {
+            return Ok(0);
+        };
+
+        match value.parse::<u64>() {
+            Ok(version) => Ok(version),
+            Err(_) => {
+                tracing::warn!(
+                    reason = "bad_session_version",
+                    "session version 不是整数，按 0 处理"
+                );
+                Ok(0)
+            }
+        }
+    }
+
+    /// 版本 +1：这个账号所有旧 session 立即失效。
+    pub async fn bump_version(&self, role: Role, user_id: &Uuid) -> Result<u64, SessionError> {
+        let mut connection = self.connection.clone();
+        let key = version_key(role, user_id);
+        let version: u64 = connection.incr(key, 1).await?;
+        Ok(version)
     }
 
     pub async fn delete(&self, token: &str) -> Result<(), SessionError> {
@@ -68,6 +125,10 @@ impl SessionStore {
         let _: i64 = connection.del(key).await?;
         Ok(())
     }
+}
+
+fn version_key(role: Role, user_id: &Uuid) -> String {
+    format!("session_version:{}:{user_id}", role.as_str())
 }
 
 /// 验证 token，返回它代表的身份。

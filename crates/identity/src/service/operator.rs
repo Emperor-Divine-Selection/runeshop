@@ -20,6 +20,7 @@ use crate::service::validate::{
 use crate::store::operator::{
     NewOperator, create, find_any, find_by_id, find_by_username,
     update_nickname as update_operator_nickname,
+    update_password_hash as update_operator_password_hash,
 };
 use crate::store::{operator_role, operator_role_permission};
 
@@ -206,4 +207,45 @@ pub async fn update_nickname<C: ConnectionTrait>(
     }
 
     Ok(nickname)
+}
+
+/// 改密码：校验旧密码，更新 hash，并把该账号所有 session 踢下线。
+pub async fn change_password<C: ConnectionTrait>(
+    db: &C,
+    sessions: &SessionStore,
+    operator_id: Uuid,
+    old_password: &str,
+    new_password: &str,
+) -> Result<(), ServiceError> {
+    let Some(operator) = find_by_id(db, operator_id).await? else {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    };
+    if operator.status != OperatorStatus::Active {
+        return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
+    }
+
+    let Some(password_hash) = operator.password_hash.as_deref() else {
+        return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
+    };
+    if !verify_password(password_hash, old_password)? {
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
+    validate_password(new_password)?;
+    if new_password == old_password {
+        return Err(ServiceError::InvalidParams(
+            "新密码不能与旧密码相同".to_owned(),
+        ));
+    }
+
+    let password_hash = hash_password(new_password)?;
+
+    sessions.bump_version(Role::Operator, &operator_id).await?;
+
+    let updated = update_operator_password_hash(db, operator_id, password_hash).await?;
+    if !updated {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    }
+
+    Ok(())
 }

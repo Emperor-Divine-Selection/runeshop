@@ -41,7 +41,8 @@ IP 由 gateway 取、经 gRPC metadata `x-client-ip` 传到 identity。**
 **2026-12-02：邀请邮件接通（lettre + Mailpit）—— 审批提交后把设密链接发到申请邮箱，
 失败只记日志；token 不再进日志。Mailpit 开发期在 `:8025`。
 operator 前端（NSH，`d842335`）已完成登录 + 审核列表 + 详情 + 通过/拒绝；
-设密页属于商户端，尚未开始。三端账号加 `nickname`，`PATCH /xxx/auth/me` 可改。**
+设密页属于商户端，尚未开始。三端账号加 `nickname`，`PATCH /xxx/auth/me` 可改；
+改密码用 `session_version` 踢掉全端 session。**
 
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
@@ -282,13 +283,17 @@ Set-Cookie: session_customer={token}; HttpOnly; Secure; SameSite=Lax; Path=/; Ma
 ### 4.4 session 存储
 
 ```
-SET session:{token} "{role}:{id}" EX 86400
+SET session:{token} "{role}:{id}:{version}" EX 86400
+INCR session_version:{role}:{id}          # 无 TTL
 ```
 
-- 只存 `role:id`（如 `customer:0199...`），**不存资料**
+- 只存 `role:id:version`（如 `customer:0199...:0`），**不存资料**
 - 理由：session 是「你是谁」的**凭证缓存**，不是「你的资料」缓存
 - `/customer/auth/me` 每次查库拿资料
-- 登出 = `DEL session:{token}` —— 天然支持**即时吊销**（改密码踢掉所有设备），JWT 做不到
+- **改密码 / 踢全端**：`INCR session_version` → 该账号所有旧 token 的版本对不上，立即失效；
+  不需要扫描 `session:*`，旧 key 等 TTL 自然过期
+- 版本 key **不能设 TTL**：过期归零会让旧 token 复活
+- 登出 = `DEL session:{token}`；旧格式（`role:id`，没有版本）一律视为无效
 - token 用 **32 字节 CSPRNG**（`rand` / `getrandom`），base64url 编码；**不要**用 UUID 当凭据
 
 > **为什么放弃内部 JWT**：JWT 零网络调用很好，但代价是吊销有延迟、要处理 `exp`/`nbf` 时钟偏移、
@@ -500,6 +505,14 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 空串 / 全空格 = 清空（写 NULL，返回 `""`）
 - 昵称 2–32 字符（trim 后）；不唯一、不归一化大小写
 - `user_id` 只从 token 取，body 里没有这个字段（§9.1）
+
+改密码成功会清 Cookie，并通过 `session_version` 踢掉该账号所有 session（§4.4）。
+
+| 接口 | 认证 | body | 成功 | 失败 |
+|---|---|---|---|---|
+| `POST /customer/auth/password` | customer | `{old_password,new_password}` | `200 + code:0` + 清 Cookie | `1001` 旧密码错 / `1003` 新密码不合法、与旧相同 |
+| `POST /merchant/auth/password` | merchant | 同上 | 同上 | `1002` 冻结 / `1001` / `1003` |
+| `POST /operator/auth/password` | operator | 同上 | 同上 | `1002` 停用 / `1001` / `1003` |
 
 ### 入驻申请接口（2026-11-28 补）
 
@@ -1041,6 +1054,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **3.6 账号资料：nickname** ✅ 2026-12-02
       三表加 `nickname`（可空）；`Update{Customer,Merchant,Operator}Profile` + `PATCH /xxx/auth/me`
       验收：三端改昵称 → `/me` 返回；短于 2 字符 1003；空串清空
+- [x] **3.7 改密码 + 踢全端** ✅ 2026-12-02
+      session 值带版本号（`session_version`）；`Change{Customer,Merchant,Operator}Password`
+      成功清 Cookie；旧 session 版本对不上 → 1002
+      验收：顾客 / 商户改密 → 旧 Cookie 1002、旧密码 1001、新密码 0；版本 1
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）

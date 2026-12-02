@@ -18,6 +18,7 @@ use crate::service::validate::{
 use crate::store::customer::{
     NewCustomer, create, find_by_email, find_by_id, find_by_username,
     update_nickname as update_customer_nickname,
+    update_password_hash as update_customer_password_hash,
 };
 
 #[derive(Debug)]
@@ -140,4 +141,40 @@ pub async fn update_nickname<C: ConnectionTrait>(
     }
 
     Ok(nickname)
+}
+
+/// 改密码：校验旧密码，更新 hash，并把该账号所有 session 踢下线。
+pub async fn change_password<C: ConnectionTrait>(
+    db: &C,
+    sessions: &SessionStore,
+    user_id: Uuid,
+    old_password: &str,
+    new_password: &str,
+) -> Result<(), ServiceError> {
+    let Some(customer) = find_by_id(db, user_id).await? else {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    };
+
+    if !verify_password(&customer.password_hash, old_password)? {
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
+    validate_password(new_password)?;
+    if new_password == old_password {
+        return Err(ServiceError::InvalidParams(
+            "新密码不能与旧密码相同".to_owned(),
+        ));
+    }
+
+    let password_hash = hash_password(new_password)?;
+
+    // 先踢人：改库失败时密码没变，用户还能用旧密码重新登录
+    sessions.bump_version(Role::Customer, &user_id).await?;
+
+    let updated = update_customer_password_hash(db, user_id, password_hash).await?;
+    if !updated {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    }
+
+    Ok(())
 }

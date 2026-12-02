@@ -12,6 +12,13 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
         .route("/merchant/auth/login", post(merchant::login))
         .route("/merchant/auth/logout", post(merchant::logout))
+        .route(
+            "/merchant/auth/password",
+            post(merchant::change_password).route_layer(middleware::from_fn_with_state(
+                (state.clone(), Role::Merchant),
+                auth_middleware,
+            )),
+        )
         // 入驻申请是公开接口：申请人还没有商户账号（§11.4）
         .route("/merchant/applications", post(merchant::submit_application))
         // 邀请链接设密：token 是凭据，同样不挂 auth
