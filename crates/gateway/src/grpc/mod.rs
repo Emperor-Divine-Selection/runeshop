@@ -2,7 +2,7 @@ include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
 
 use std::net::IpAddr;
 
-use common::metadata::CLIENT_IP;
+use common::metadata::{CLIENT_IP, USER_AGENT};
 use tonic::metadata::{Ascii, MetadataValue};
 
 /// 把客户端 IP 写进出站 gRPC 请求。
@@ -22,6 +22,23 @@ pub fn attach_client_ip<T>(request: &mut tonic::Request<T>, ip: Option<IpAddr>) 
     };
 
     request.metadata_mut().insert(CLIENT_IP, value);
+}
+
+/// 把 User-Agent 写进出站 gRPC 请求；缺失或非法就不写。
+pub fn attach_user_agent<T>(request: &mut tonic::Request<T>, user_agent: Option<&str>) {
+    let Some(user_agent) = user_agent else {
+        return;
+    };
+
+    let value: MetadataValue<Ascii> = match MetadataValue::try_from(user_agent) {
+        Ok(value) => value,
+        Err(_) => {
+            tracing::warn!("User-Agent 无法写入 gRPC metadata");
+            return;
+        }
+    };
+
+    request.metadata_mut().insert(USER_AGENT, value);
 }
 
 #[cfg(test)]

@@ -45,6 +45,15 @@ pub fn client_ip(metadata: &tonic::metadata::MetadataMap) -> Option<IpAddr> {
     value.parse().ok()
 }
 
+/// 读 gateway 传来的 User-Agent；缺失 / 非 UTF-8 都返回 `None`。
+pub fn user_agent(metadata: &tonic::metadata::MetadataMap) -> Option<String> {
+    metadata
+        .get(common::metadata::USER_AGENT)?
+        .to_str()
+        .ok()
+        .map(str::to_owned)
+}
+
 /// 这个 impl 块只是**路由表**：每个方法一行，转发到对应角色的子模块。
 ///
 /// trait 实现不能拆成多个 impl 块（E0119），所以逻辑放子模块，

@@ -22,15 +22,16 @@
 - 三端认证：customer / merchant / operator 的 login / me / logout；Cookie 按端拆分
 - 商户入驻后端闭环：提交 → 审核 → 邀请邮件 → 设密 → 登录；可重发邀请
 - 账号：nickname、改密码（踢全端）、登录失败计数（账号 5 次 / IP 20 个不同账号 / 15 分钟 → 1007）
+- 登录成功审计：`login_audits` 按月分区，保留 6 个月
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
 - merchant 前端：设密页 `/setup?token=...`、登录页
-- 登录成功审计、头像上传、catalog / order
+- 头像上传、catalog / order
 
-**下一步**：§16（账号 v1 收尾 → 商品写）。
+**下一步**：§16 第 4 项 —— 商品写（catalog）。账号 v1 已收口。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -226,6 +227,17 @@ INCR session_version:{role}:{id}          # 无 TTL
 > **为什么放弃内部 JWT**：JWT 零网络调用很好，但代价是吊销有延迟、要处理 `exp`/`nbf` 时钟偏移、
 > 密钥轮换要有预案。本项目每个受保护请求反正要多一跳 —— 干脆让 identity 当唯一真相，
 > 拿「多一跳」换「没有过期窗口」。**5 秒本地缓存**留作以后的优化，现在不做。
+
+### 4.5 登录成功审计（2026-12-02 补）
+
+- 表 `login_audits`（identity_db），按月 `RANGE (created_at)` 分区；
+  主键 `(id, created_at)` —— PG 要求唯一约束包含分区键
+- 每次登录成功、session 写完后插入一行：`role / user_id / username / ip / user_agent`
+- IP / User-Agent 从 gateway 的 `x-client-ip` / `x-user-agent` metadata 来
+- 保留 6 个月：identity 启动时 + 每 24h 调 `ensure_partitions`
+  · 建「本月 + 下两个月」分区
+  · `DROP TABLE` 超过保留期的整月分区（不要大表 DELETE）
+  · `pg_advisory_xact_lock` 保证多副本只让一个执行 DDL
 
 ---
 
@@ -647,7 +659,7 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 
 | 库 | 表 |
 |---|---|
-| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions` |
+| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`login_audits` |
 | `catalog_db` | `products`、`product_kinds`、`product_items`、`product_prices` |
 | `order_db` | `orders`、`order_items`、**`product_inventory`** |
 
@@ -972,6 +984,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **3.8 重发邀请** ✅ 2026-12-02
       未激活商户列表 + `ResendMerchantInvite`；`setup_version + 1` 让旧链接失效
       验收：连发两次 → 旧 token 1006、新 token 0；激活后列表消失、再重发 1006
+- [x] **3.9 登录成功审计** ✅ 2026-12-02
+      `login_audits` 按月分区（主键 `(id, created_at)`）；session 写完后记录 role / user / IP / UA
+      保留 6 个月：启动 + 每 24h 补建未来分区、DROP 过期分区
+      验收：登录带 `User-Agent: audit-test/1.0` + `X-Forwarded-For: 10.7.7.7` → SQL 行正确；
+            手工建 2025_01 分区后重启 → 被 DROP
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1063,7 +1080,7 @@ http://localhost:5173 {
 
 ## 18. 踩坑记录（速查）
 
-> 完整 1–135 条在 **`docs/pitfalls.md`**，编号是稳定标识，**不要重排**。
+> 完整 1–136 条在 **`docs/pitfalls.md`**，编号是稳定标识，**不要重排**。
 > 这里只留高频、和当前架构直接相关的。
 
 | # | 一句话 | 场景 |
@@ -1092,6 +1109,7 @@ http://localhost:5173 {
 | 133 | 密码要有上限，否则 Argon2 被超长输入拖垮 | 认证 |
 | 134 | 改密码 UPDATE 带 `WHERE password_hash = 旧哈希` | 并发 |
 | 135 | 重发邀请必须让旧 token 失效（`setup_version`） | 邀请 |
+| 136 | 分区表主键必须含分区键；保留期用 DROP PARTITION | 审计 / 日志表 |
 
 ## 19. 代码纪律（写代码前先看）
 

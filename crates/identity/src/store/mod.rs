@@ -1,5 +1,6 @@
 pub mod customer;
 pub mod error;
+pub mod login_audit;
 pub mod merchant;
 pub mod merchant_application;
 pub mod operator;

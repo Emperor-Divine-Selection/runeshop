@@ -20,6 +20,7 @@ use crate::store::customer::{
     update_nickname as update_customer_nickname,
     update_password_hash_if_matches as update_customer_password_hash,
 };
+use crate::store::login_audit;
 
 #[derive(Debug)]
 pub struct RegisterInput {
@@ -73,6 +74,7 @@ pub async fn login<C: ConnectionTrait>(
     session: &SessionStore,
     attempts: &LoginAttemptStore,
     client_ip: Option<IpAddr>,
+    user_agent: Option<&str>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
@@ -115,6 +117,19 @@ pub async fn login<C: ConnectionTrait>(
     // 反过来写就是「登录失败但 Valkey 里留了一个 24h 的孤儿 token」。
     let token = generate_token()?;
     session.save(&token, Role::Customer, &customer.id).await?;
+
+    if let Err(err) = login_audit::record(
+        db,
+        Role::Customer,
+        customer.id,
+        &customer.username,
+        client_ip,
+        user_agent,
+    )
+    .await
+    {
+        tracing::error!(error = %err, user_id = %customer.id, "记录登录审计失败");
+    }
 
     Ok(token)
 }

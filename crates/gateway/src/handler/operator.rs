@@ -1,7 +1,10 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
-    http::header::SET_COOKIE,
+    http::{
+        HeaderMap,
+        header::{SET_COOKIE, USER_AGENT},
+    },
 };
 use axum_extra::extract::CookieJar;
 use common::code::ApiCode;
@@ -16,6 +19,7 @@ use crate::{
         ListMerchantApplicationsRequest, ListUnactivatedMerchantsRequest, LoginOperatorRequest,
         LogoutRequest, MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
         ResendMerchantInviteRequest, UpdateOperatorProfileRequest, attach_client_ip,
+        attach_user_agent,
     },
     middleware::CurrentUser,
     state::GatewayState,
@@ -35,15 +39,21 @@ pub struct LoginBody {
 pub async fn login(
     State(state): State<GatewayState>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Json(body): Json<LoginBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
+
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
     let mut request = tonic::Request::new(LoginOperatorRequest {
         username: body.username,
         password: body.password,
     });
     attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
 
     let reply = client.login_operator(request).await?.into_inner();
 

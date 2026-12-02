@@ -16,6 +16,7 @@ pub async fn login_operator(
     request: Request<LoginOperatorRequest>,
 ) -> Result<Response<LoginOperatorResponse>, Status> {
     let client_ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
     let input = request.into_inner();
 
     let result = login(
@@ -23,6 +24,7 @@ pub async fn login_operator(
         &grpc.sessions,
         &grpc.login_attempts,
         client_ip,
+        user_agent.as_deref(),
         LoginInput {
             username: input.username,
             password: input.password,

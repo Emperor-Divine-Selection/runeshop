@@ -14,6 +14,7 @@ use crate::service::credential::{
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
 use crate::service::validate::{password_too_long, validate_nickname, validate_password};
+use crate::store::login_audit;
 use crate::store::merchant::{
     find_by_id, find_by_username, set_password_hash_if_null,
     update_nickname as update_merchant_nickname,
@@ -29,6 +30,7 @@ pub async fn login<C: ConnectionTrait>(
     session: &SessionStore,
     attempts: &LoginAttemptStore,
     client_ip: Option<IpAddr>,
+    user_agent: Option<&str>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
@@ -85,6 +87,19 @@ pub async fn login<C: ConnectionTrait>(
 
     let token = generate_token()?;
     session.save(&token, Role::Merchant, &merchant.id).await?;
+
+    if let Err(err) = login_audit::record(
+        db,
+        Role::Merchant,
+        merchant.id,
+        &merchant.username,
+        client_ip,
+        user_agent,
+    )
+    .await
+    {
+        tracing::error!(error = %err, user_id = %merchant.id, "记录登录审计失败");
+    }
 
     Ok(token)
 }

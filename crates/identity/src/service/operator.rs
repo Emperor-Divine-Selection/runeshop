@@ -17,6 +17,7 @@ use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{
     password_too_long, validate_email, validate_nickname, validate_password, validate_username,
 };
+use crate::store::login_audit;
 use crate::store::operator::{
     NewOperator, create, find_any, find_by_id, find_by_username,
     update_nickname as update_operator_nickname,
@@ -34,6 +35,7 @@ pub async fn login<C: ConnectionTrait>(
     session: &SessionStore,
     attempts: &LoginAttemptStore,
     client_ip: Option<IpAddr>,
+    user_agent: Option<&str>,
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
@@ -88,6 +90,19 @@ pub async fn login<C: ConnectionTrait>(
 
     let token = generate_token()?;
     session.save(&token, Role::Operator, &operator.id).await?;
+
+    if let Err(err) = login_audit::record(
+        db,
+        Role::Operator,
+        operator.id,
+        &operator.username,
+        client_ip,
+        user_agent,
+    )
+    .await
+    {
+        tracing::error!(error = %err, user_id = %operator.id, "记录登录审计失败");
+    }
 
     Ok(token)
 }

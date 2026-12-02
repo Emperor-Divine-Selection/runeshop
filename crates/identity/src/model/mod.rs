@@ -3,6 +3,7 @@
 pub mod prelude;
 
 pub mod customers;
+pub mod login_audits;
 pub mod merchant_applications;
 pub mod merchant_role_permissions;
 pub mod merchant_roles;
