@@ -76,3 +76,18 @@ pub async fn set_password_hash_if_null<C: ConnectionTrait>(
 
     Ok(result.rows_affected > 0)
 }
+
+pub async fn update_nickname<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    nickname: Option<String>,
+) -> Result<bool, StoreError> {
+    let result = Merchants::update_many()
+        .col_expr(Column::Nickname, Expr::value(nickname))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
+}

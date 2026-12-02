@@ -22,9 +22,11 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route(
             "/merchant/auth/me",
             // route_layer 只作用在这条路由：login / logout 不能被拦住
-            get(merchant::me).route_layer(middleware::from_fn_with_state(
-                (state.clone(), Role::Merchant),
-                auth_middleware,
-            )),
+            get(merchant::me)
+                .patch(merchant::update_profile)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
         )
 }

@@ -1,4 +1,5 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::Expr;
 use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
@@ -45,4 +46,19 @@ pub async fn find_by_username<C: ConnectionTrait>(
 /// 引导超管用：只要有一行就说明已经初始化过。
 pub async fn find_any<C: ConnectionTrait>(db: &C) -> Result<Option<Model>, StoreError> {
     Ok(Operators::find().one(db).await?)
+}
+
+pub async fn update_nickname<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    nickname: Option<String>,
+) -> Result<bool, StoreError> {
+    let result = Operators::update_many()
+        .col_expr(Column::Nickname, Expr::value(nickname))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
 }

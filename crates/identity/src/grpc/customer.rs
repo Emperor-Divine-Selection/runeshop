@@ -2,12 +2,13 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::customer::{RegisterInput, login, me, register};
+use crate::service::customer::{RegisterInput, login, me, register, update_nickname};
 
 use super::{
     GetCustomerRequest, GetCustomerResponse, IdentityState, LoginCustomerRequest,
-    LoginCustomerResponse, RegisterCustomerRequest, RegisterCustomerResponse, ok_status,
-    to_business_status, to_transport_status,
+    LoginCustomerResponse, RegisterCustomerRequest, RegisterCustomerResponse,
+    UpdateCustomerProfileRequest, UpdateCustomerProfileResponse, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn register_customer(
@@ -93,9 +94,36 @@ pub async fn get_customer(
             id: model.id.to_string(),
             username: model.username,
             email: model.email,
+            nickname: model.nickname.unwrap_or_default(),
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetCustomerResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_customer_profile(
+    grpc: &IdentityState,
+    request: Request<UpdateCustomerProfileRequest>,
+) -> Result<Response<UpdateCustomerProfileResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+
+    let result = update_nickname(&grpc.db, id, &input.nickname).await;
+
+    match result {
+        Ok(nickname) => Ok(Response::new(UpdateCustomerProfileResponse {
+            status: Some(ok_status()),
+            nickname: nickname.unwrap_or_default(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateCustomerProfileResponse {
                 status: Some(status),
                 ..Default::default()
             })),

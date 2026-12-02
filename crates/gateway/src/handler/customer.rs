@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     grpc::{
         GetCustomerRequest, LoginCustomerRequest, LogoutRequest, RegisterCustomerRequest,
-        attach_client_ip,
+        UpdateCustomerProfileRequest, attach_client_ip,
     },
     middleware::CurrentUser,
     state::GatewayState,
@@ -151,6 +151,7 @@ pub struct MeReply {
     pub username: String,
     pub email: String,
     pub role: String,
+    pub nickname: String,
 }
 
 pub async fn me(
@@ -178,5 +179,44 @@ pub async fn me(
         username: reply.username,
         email: reply.email,
         role: current.role.as_str().to_owned(),
+        nickname: reply.nickname,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct UpdateProfileBody {
+    pub nickname: String,
+}
+
+#[derive(Serialize)]
+pub struct UpdateProfileReply {
+    pub nickname: String,
+}
+
+/// 更新昵称：user_id 只从 token 取（§9.1）。
+pub async fn update_profile(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Json(body): Json<UpdateProfileBody>,
+) -> Result<Envelope<UpdateProfileReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .update_customer_profile(UpdateCustomerProfileRequest {
+            user_id: current.id,
+            nickname: body.nickname,
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal("identity 响应缺少 status"));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::ok(UpdateProfileReply {
+        nickname: reply.nickname,
     }))
 }

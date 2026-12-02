@@ -16,9 +16,11 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route(
             "/customer/auth/me",
             // route_layer 只作用在这条路由：register / login / logout 不能被拦住
-            get(customer::me).route_layer(middleware::from_fn_with_state(
-                (state.clone(), Role::Customer),
-                auth_middleware,
-            )),
+            get(customer::me)
+                .patch(customer::update_profile)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Customer),
+                    auth_middleware,
+                )),
         )
 }

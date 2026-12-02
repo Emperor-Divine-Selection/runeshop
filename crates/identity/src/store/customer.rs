@@ -1,4 +1,5 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::Expr;
 use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
@@ -48,4 +49,19 @@ pub async fn find_by_email<C: ConnectionTrait>(
         .filter(Column::Email.eq(email))
         .one(db)
         .await?)
+}
+
+pub async fn update_nickname<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    nickname: Option<String>,
+) -> Result<bool, StoreError> {
+    let result = Customers::update_many()
+        .col_expr(Column::Nickname, Expr::value(nickname))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
 }

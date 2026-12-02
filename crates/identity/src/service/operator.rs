@@ -14,8 +14,13 @@ use crate::service::credential::{
 };
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
-use crate::service::validate::{validate_email, validate_password, validate_username};
-use crate::store::operator::{NewOperator, create, find_any, find_by_id, find_by_username};
+use crate::service::validate::{
+    validate_email, validate_nickname, validate_password, validate_username,
+};
+use crate::store::operator::{
+    NewOperator, create, find_any, find_by_id, find_by_username,
+    update_nickname as update_operator_nickname,
+};
 use crate::store::{operator_role, operator_role_permission};
 
 const BOOTSTRAP_USERNAME: &str = "BOOTSTRAP_ADMIN_USERNAME";
@@ -85,6 +90,7 @@ pub struct OperatorProfile {
     pub id: Uuid,
     pub username: String,
     pub email: String,
+    pub nickname: Option<String>,
     pub permissions: Vec<String>,
 }
 
@@ -120,6 +126,7 @@ pub async fn me_operator<C: ConnectionTrait>(
         id: operator.id,
         username: operator.username,
         email: operator.email,
+        nickname: operator.nickname,
         permissions,
     })
 }
@@ -176,4 +183,27 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
     );
 
     Ok(())
+}
+
+/// 更新昵称：空串 = 清空。停用账号不能改。
+pub async fn update_nickname<C: ConnectionTrait>(
+    db: &C,
+    operator_id: Uuid,
+    nickname: &str,
+) -> Result<Option<String>, ServiceError> {
+    let nickname = validate_nickname(nickname)?;
+
+    let Some(operator) = find_by_id(db, operator_id).await? else {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    };
+    if operator.status != OperatorStatus::Active {
+        return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
+    }
+
+    let updated = update_operator_nickname(db, operator_id, nickname.clone()).await?;
+    if !updated {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    }
+
+    Ok(nickname)
 }

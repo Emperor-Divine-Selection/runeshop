@@ -16,10 +16,12 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route(
             "/operator/auth/me",
             // route_layer 只作用在这条路由：login / logout 不能被拦住
-            get(operator::me).route_layer(middleware::from_fn_with_state(
-                (state.clone(), Role::Operator),
-                auth_middleware,
-            )),
+            get(operator::me)
+                .patch(operator::update_profile)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Operator),
+                    auth_middleware,
+                )),
         )
         .route(
             "/operator/merchant-applications",

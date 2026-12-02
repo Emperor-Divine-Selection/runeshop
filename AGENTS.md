@@ -27,7 +27,7 @@
 **2026-11-26：运营端登录 / 资料也打通（bootstrap 建第一个超管），三端认证全部完成。**
 
 **2026-11-28：入驻审核链路打通（identity 4 个 rpc + gateway 4 个路由 + 权限中间件），
-审批通过建出的是「未激活账号」；设密邀请（邮件）仍未做。**
+审批通过建出的是「未激活账号」；设密邀请（邮件）当天未做。**
 
 **2026-11-29：商户激活链路打通 —— 审批提交后生成一次性 `setup` token（Valkey 7 天，
 `GETDEL` 单次消费），`POST /merchant/auth/setup-password` 设密后商户可正常登录。
@@ -39,7 +39,9 @@ IP 维度同一天补上：数「同一 IP 失败过的不同账号数」（20 �
 IP 由 gateway 取、经 gRPC metadata `x-client-ip` 传到 identity。**
 
 **2026-12-02：邀请邮件接通（lettre + Mailpit）—— 审批提交后把设密链接发到申请邮箱，
-失败只记日志；token 不再进日志。Mailpit 开发期在 `:8025`。**
+失败只记日志；token 不再进日志。Mailpit 开发期在 `:8025`。
+operator 前端（NSH，`d842335`）已完成登录 + 审核列表 + 详情 + 通过/拒绝；
+设密页属于商户端，尚未开始。三端账号加 `nickname`，`PATCH /xxx/auth/me` 可改。**
 
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
@@ -212,7 +214,7 @@ environment:
 **开发期例外**：四个服务都在宿主机 `cargo run`（不写 Dockerfile，理由见 §12 末尾），
 所以本地四组端口都在 localhost。「不对外」这条在**部署时**兑现：容器化只 publish 8080。
 
-前端端口：`operator` `5173`、merchant `5174`、storefront `5175`。
+前端端口：`operator` `5173`（Caddy 同源代理；NSH dev 在 `8790`）、merchant `5174`、storefront `5175`。
 
 ---
 
@@ -451,7 +453,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 ### GET /customer/auth/me
 
-- `200 + code:0` → `{id, username, email, role}`
+- `200 + code:0` → `{id, username, email, role, nickname}`
+- `nickname` 空串 = 未设置，前端回退显示 `username`
 - 无 / 坏 / 过期 token → `200 + code 1002`
 - **未登录不再是 HTTP 401**：传输层没出错，只是业务上「你没登录」——
   前端按 `code === 1002` 跳登录页（§6）
@@ -470,7 +473,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 成功 | 失败 |
 |---|---|---|
 | `POST /merchant/auth/login` | `200 + code:0` + `session_merchant` Cookie | `200 + code 1001`（密码错 / 未激活）、`200 + code 1002`（账号冻结） |
-| `GET /merchant/auth/me` | `200 + {id, username, email, role, shop_id, shop_name, permissions}` | `200 + 1002`（未登录 / 跨端） |
+| `GET /merchant/auth/me` | `200 + {id, username, email, role, nickname, shop_id, shop_name, permissions}` | `200 + 1002`（未登录 / 跨端） |
 | `POST /merchant/auth/logout` | `200 + code:0`，清 `session_merchant` | —— |
 
 `permissions`：owner 返回 `["*"]`（全部权限），staff 返回真实权限码。
@@ -480,11 +483,23 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 成功 | 失败 |
 |---|---|---|
 | `POST /operator/auth/login` | `200 + code:0` + `session_operator` Cookie | `200 + 1001`（密码错 / 未激活）、`200 + 1002`（账号停用） |
-| `GET /operator/auth/me` | `200 + {id, username, email, role, permissions}` | `200 + 1002`（未登录 / 跨端） |
+| `GET /operator/auth/me` | `200 + {id, username, email, role, nickname, permissions}` | `200 + 1002`（未登录 / 跨端） |
 | `POST /operator/auth/logout` | `200 + code:0`，清 `session_operator` | —— |
 
 `permissions`：super_admin 返回 `["*"]`，reviewer 返回真实权限码。
 第一个超管由 bootstrap 创建（`BOOTSTRAP_ADMIN_*`，operators 非空则跳过）。
+
+### 资料更新（2026-12-02 补）
+
+| 接口 | 认证 | body | 成功 | 失败 |
+|---|---|---|---|---|
+| `PATCH /customer/auth/me` | customer | `{nickname}` | `data:{nickname}` | `1003` 长度 / 控制字符 |
+| `PATCH /merchant/auth/me` | merchant | 同上 | 同上 | `1002` 冻结 / `1003` |
+| `PATCH /operator/auth/me` | operator | 同上 | 同上 | `1002` 停用 / `1003` |
+
+- 空串 / 全空格 = 清空（写 NULL，返回 `""`）
+- 昵称 2–32 字符（trim 后）；不唯一、不归一化大小写
+- `user_id` 只从 token 取，body 里没有这个字段（§9.1）
 
 ### 入驻申请接口（2026-11-28 补）
 
@@ -987,6 +1002,8 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
 | 6 | trace 可视化（OTel + Jaeger） | 本期不做 | §12.1 已把 `trace_id` 传导写好，将来只换 exporter |
 | 7 | **第一刀的 proto 缺「查资料」的 rpc** | **已解决（11-22）** | 见 §8：拆成 `GetCustomer` / `GetMerchant` / `GetOperator` 三个独立 rpc，`ValidateSession` 保持「只回答你是谁」 |
+| 8 | 邮箱修改 | v2 | 两步验证：新邮箱 token + 旧邮箱通知；不做资料页自由编辑 |
+| 9 | 手机号 / 短信 | backlog | 没有短信通道；加了就要面对短信登录 / 2FA |
 
 ---
 
@@ -1018,6 +1035,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id → Mailpit 收到邮件
             → 邮件里拿 token（TTL 604800）→ 弱密码 1003（token 未烧）→ 设密成功
             → 商户登录成功 → token 再用 1006；已激活账号 + 新 token → 1006
+- [x] **3.5 运营端前端（NSH，`~/Projects/operator`）** ✅ 2026-12-02（`d842335`）
+      登录 / `/me` / 登出、审核列表（分页 + status 筛选）、详情、通过 / 拒绝、明暗主题
+      验收：`nsh check` / `nsh test --target web`；接口走 Caddy 同源代理（§17.1）
+- [x] **3.6 账号资料：nickname** ✅ 2026-12-02
+      三表加 `nickname`（可空）；`Update{Customer,Merchant,Operator}Profile` + `PATCH /xxx/auth/me`
+      验收：三端改昵称 → `/me` 返回；短于 2 字符 1003；空串清空
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1027,22 +1050,52 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 
 ---
 
-## 17. 前端（三个仓库）
+## 17. 前端（独立仓库）
 
-三个都是独立仓库，包管理一律 **bun**。
+都是独立仓库，包管理一律 **bun**；目前只有 `operator/` 开工。
 
-| 目录 | 是什么 | 技术栈 |
-|---|---|---|
-| `runeshop/` | **后端：gateway + 三个内部服务** | Rust + axum（gateway）/ tonic（gRPC）+ PG 17 + Valkey 8 |
-| `operator/` | 运营后台 | Vue 3.5 + Vite + Naive UI + Tailwind v4 |
-| `merchant/` | 商家中心 | Vue 3.5 + Vite + Naive UI + Tailwind v4 + Pinia |
-| `storefront/` | 用户端商店 | Nuxt 4（SSR）+ Tailwind v4 + Pinia + Lucide |
+| 目录 | 是什么 | 技术栈 | 状态 |
+|---|---|---|---|
+| `runeshop/` | **后端：gateway + 三个内部服务** | Rust + axum（gateway）/ tonic（gRPC）+ PG 17 + Valkey 8 | 开发中 |
+| `operator/` | 运营后台 | **NSH 0.7.2（TSX）** + Tailwind；web target 静态 CSR | 登录 + 审核列表 + 详情 + 通过/拒绝已完成（`d842335`）；设密页属于商户端，未做 |
+| `merchant/` | 商家中心 | 原计划 Vue 3.5 + Vite + Naive UI + Tailwind v4 + Pinia | 未开工 |
+| `storefront/` | 用户端商店 | 原计划 Nuxt 4（SSR）+ Tailwind v4 + Pinia + Lucide | 未开工 |
 
 | 项目 | 端口 | 调性 |
 |---|---|---|
-| `operator/` | 5173 | 企业风（深色侧栏 + 浅色内容） |
+| `operator/` | 5173（Caddy 同源代理） | 企业风（深色侧栏 + 浅色内容） |
 | `merchant/` | 5174 | 企业风 |
 | `storefront/` | 5175 | **赛博朋克** |
+
+NSH 自己的 dev server 在 `8790`；`5173` 是开发用的同源入口，见 §17.1。
+
+### 17.1 operator（NSH）开发链路
+
+NSH 的 web target 有一个硬限制：**fetch 只给页面同源发 Cookie**（等价 `credentials: same-origin`），
+`credentials: "include"` 不能依赖。所以开发期不能靠 CORS，必须同源代理：
+
+```
+浏览器 ──> Caddy :5173 ──/api/*──> gateway :8080
+                       └─ 其余 ──> nsh dev :8790
+```
+
+Caddyfile（`operator/dev/Caddyfile`）：
+
+```caddyfile
+http://localhost:5173 {
+    handle_path /api/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8790
+    }
+}
+```
+
+启动顺序：`nsh run --target web`（8790）→ `caddy run --config dev/Caddyfile` → 打开
+`http://localhost:5173/`。**全程只用 `localhost`**，不要混 `127.0.0.1`（Cookie 按 host 存）。
+
+生产同理由静态托管 / 反代承担：静态站和 `/api` 在同一个 origin，gateway 不需要 CORS。
 
 命名口径：**对客产品按场景命名，内部工具按角色命名**。`storefront` 是「店」，`merchant` / `operator` 是「人」。
 改 `operator/` 的理由是它和 `operators` 表、session 里的 `role: "operator"` 三处对齐；
@@ -1053,6 +1106,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | 项 | 做法 | 为什么 |
 |---|---|---|
 | 请求路径 | 前端打 `/api/...`，dev proxy 剥前缀转 `localhost:8080` | 上线换域名只改配置 |
+| 开发代理（operator） | Caddy `:5173`：`/api/*` → `:8080`，其余 → NSH dev `:8790` | NSH web 的 Cookie 只发同源，不能靠 CORS |
 | 登录态 | **httpOnly Cookie，前端不存 token** | XSS 偷不走；SSR 也能读（踩坑 104） |
 | 响应信封 | `code !== 0` 就 throw，按 `code` 分支（§6） | `code` 不再等于 HTTP status |
 | `meta` | 恒存在，可能是 `{}` | 分页读 `meta.total`，别判 `meta ?` |
@@ -1060,8 +1114,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | Cookie 名 | 按端区分：`session_customer` / `session_merchant` / `session_operator` | 浏览器不按端口隔离，同名会互相覆盖（踩坑 105） |
 | SSR 取数据 | `$fetch(url, { headers: useRequestHeaders(['cookie']) })` | 服务端没有浏览器自动带 Cookie（踩坑 106） |
 
-- ⚠️ 三个前端现在**连不上任何后端**（旧的删了、新的还没写）—— 这是预期状态，别去「修」
-- ⚠️ 定稿后前端不再有「路由守卫读 token」这一步，登录态靠 `/customer/auth/me` 探一次；具体实现等 §16 第 1 刀跑通再动
+- `operator/` 已接后端：登录 / `/me` / 登出 / 审核列表 / 详情 / 通过 / 拒绝（`d842335`）
+- `merchant/` / `storefront/` 还没开工，别去旧仓库里「修」
+- 前端没有「路由守卫读 token」：登录态靠 `/auth/me` 探一次（operator 是 `/operator/auth/me`）
 
 **storefront 视觉五条硬约束**
 

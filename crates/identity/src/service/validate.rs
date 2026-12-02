@@ -70,3 +70,29 @@ pub fn validate_shop_name(shop_name: &str) -> Result<(), ServiceError> {
 
     Ok(())
 }
+
+/// 昵称 2–32 个字符（trim 之后）；空串表示清空，返回 `None`。
+///
+/// 昵称只用于展示：不唯一、不归一化大小写、允许中文和空格。
+pub fn validate_nickname(raw: &str) -> Result<Option<String>, ServiceError> {
+    let nickname = raw.trim();
+
+    if nickname.is_empty() {
+        return Ok(None);
+    }
+
+    let len = nickname.chars().count();
+    if len < 2 || len > 32 {
+        return Err(ServiceError::InvalidParams(
+            "昵称长度需在 2-32 个字符之间".to_owned(),
+        ));
+    }
+
+    if nickname.chars().any(char::is_control) {
+        return Err(ServiceError::InvalidParams(
+            "昵称不能包含控制字符".to_owned(),
+        ));
+    }
+
+    Ok(Some(nickname.to_owned()))
+}

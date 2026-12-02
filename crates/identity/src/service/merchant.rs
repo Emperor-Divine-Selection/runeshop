@@ -13,8 +13,11 @@ use crate::service::credential::{
 };
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
-use crate::service::validate::validate_password;
-use crate::store::merchant::{find_by_id, find_by_username, set_password_hash_if_null};
+use crate::service::validate::{validate_nickname, validate_password};
+use crate::store::merchant::{
+    find_by_id, find_by_username, set_password_hash_if_null,
+    update_nickname as update_merchant_nickname,
+};
 use crate::store::{merchant_role, merchant_role_permission, shop};
 
 /// 商户登录。
@@ -129,6 +132,7 @@ pub struct MerchantProfile {
     pub id: Uuid,
     pub username: String,
     pub email: String,
+    pub nickname: Option<String>,
     pub shop_id: Uuid,
     pub shop_name: String,
     pub permissions: Vec<String>,
@@ -176,8 +180,32 @@ pub async fn me_merchant<C: ConnectionTrait>(
         id: merchant.id,
         username: merchant.username,
         email: merchant.email,
+        nickname: merchant.nickname,
         shop_id: shop.id,
         shop_name: shop.name,
         permissions,
     })
+}
+
+/// 更新昵称：空串 = 清空。冻结账号不能改。
+pub async fn update_nickname<C: ConnectionTrait>(
+    db: &C,
+    merchant_id: Uuid,
+    nickname: &str,
+) -> Result<Option<String>, ServiceError> {
+    let nickname = validate_nickname(nickname)?;
+
+    let Some(merchant) = find_by_id(db, merchant_id).await? else {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    };
+    if merchant.status != MerchantStatus::Active {
+        return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
+    }
+
+    let updated = update_merchant_nickname(db, merchant_id, nickname.clone()).await?;
+    if !updated {
+        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+    }
+
+    Ok(nickname)
 }

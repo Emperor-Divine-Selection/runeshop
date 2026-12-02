@@ -55,6 +55,11 @@ service IdentityService {
   rpc GetMerchant(GetMerchantRequest) returns (GetMerchantResponse);
   rpc GetOperator(GetOperatorRequest) returns (GetOperatorResponse);
 
+  // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
+  rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
+  rpc UpdateMerchantProfile(UpdateMerchantProfileRequest) returns (UpdateMerchantProfileResponse);
+  rpc UpdateOperatorProfile(UpdateOperatorProfileRequest) returns (UpdateOperatorProfileResponse);
+
   // 商户入驻（§11.4）
   rpc SubmitMerchantApplication(SubmitMerchantApplicationRequest) returns (SubmitMerchantApplicationResponse);
   rpc ListMerchantApplications(ListMerchantApplicationsRequest)   returns (ListMerchantApplicationsResponse);
@@ -142,6 +147,7 @@ message GetCustomerResponse {
   string id = 2;
   string username = 3;
   string email = 4;
+  string nickname = 5;   // 空串 = 未设置
 }
 
 message GetMerchantRequest {
@@ -157,6 +163,7 @@ message GetMerchantResponse {
   string shop_name = 6;
   // 权限码（common::permission::Permission 的字符串形式）
   repeated string permissions = 7;
+  string nickname = 8;   // 空串 = 未设置
 }
 
 message GetOperatorRequest {
@@ -169,6 +176,38 @@ message GetOperatorResponse {
   string username = 3;
   string email = 4;
   repeated string permissions = 5;
+  string nickname = 6;   // 空串 = 未设置
+}
+
+// user_id 只能由 gateway 从 token 填（§9.1）；nickname 空串 = 清空
+message UpdateCustomerProfileRequest {
+  string user_id  = 1;
+  string nickname = 2;
+}
+
+message UpdateCustomerProfileResponse {
+  BusinessStatus status = 1;
+  string nickname = 2;   // 空串 = 未设置
+}
+
+message UpdateMerchantProfileRequest {
+  string user_id  = 1;
+  string nickname = 2;
+}
+
+message UpdateMerchantProfileResponse {
+  BusinessStatus status = 1;
+  string nickname = 2;
+}
+
+message UpdateOperatorProfileRequest {
+  string user_id  = 1;
+  string nickname = 2;
+}
+
+message UpdateOperatorProfileResponse {
+  BusinessStatus status = 1;
+  string nickname = 2;
 }
 
 message LogoutRequest {

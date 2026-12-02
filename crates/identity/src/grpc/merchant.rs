@@ -2,12 +2,13 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
-use crate::service::merchant::{login, me_merchant, set_password};
+use crate::service::merchant::{login, me_merchant, set_password, update_nickname};
 
 use super::{
     GetMerchantRequest, GetMerchantResponse, IdentityState, LoginMerchantRequest,
-    LoginMerchantResponse, SetMerchantPasswordRequest, SetMerchantPasswordResponse, ok_status,
-    to_business_status, to_transport_status,
+    LoginMerchantResponse, SetMerchantPasswordRequest, SetMerchantPasswordResponse,
+    UpdateMerchantProfileRequest, UpdateMerchantProfileResponse, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -85,9 +86,36 @@ pub async fn get_merchant(
             shop_id: profile.shop_id.to_string(),
             shop_name: profile.shop_name,
             permissions: profile.permissions,
+            nickname: profile.nickname.unwrap_or_default(),
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetMerchantResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_merchant_profile(
+    grpc: &IdentityState,
+    request: Request<UpdateMerchantProfileRequest>,
+) -> Result<Response<UpdateMerchantProfileResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+
+    let result = update_nickname(&grpc.db, id, &input.nickname).await;
+
+    match result {
+        Ok(nickname) => Ok(Response::new(UpdateMerchantProfileResponse {
+            status: Some(ok_status()),
+            nickname: nickname.unwrap_or_default(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateMerchantProfileResponse {
                 status: Some(status),
                 ..Default::default()
             })),

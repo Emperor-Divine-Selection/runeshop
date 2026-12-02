@@ -114,6 +114,27 @@ impl identity_service_server::IdentityService for IdentityState {
         operator::get_operator(self, request).await
     }
 
+    async fn update_customer_profile(
+        &self,
+        request: Request<UpdateCustomerProfileRequest>,
+    ) -> Result<Response<UpdateCustomerProfileResponse>, Status> {
+        customer::update_customer_profile(self, request).await
+    }
+
+    async fn update_merchant_profile(
+        &self,
+        request: Request<UpdateMerchantProfileRequest>,
+    ) -> Result<Response<UpdateMerchantProfileResponse>, Status> {
+        merchant::update_merchant_profile(self, request).await
+    }
+
+    async fn update_operator_profile(
+        &self,
+        request: Request<UpdateOperatorProfileRequest>,
+    ) -> Result<Response<UpdateOperatorProfileResponse>, Status> {
+        operator::update_operator_profile(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,
