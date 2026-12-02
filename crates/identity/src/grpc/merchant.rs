@@ -130,6 +130,7 @@ pub async fn change_merchant_password(
     grpc: &IdentityState,
     request: Request<ChangeMerchantPasswordRequest>,
 ) -> Result<Response<ChangeMerchantPasswordResponse>, Status> {
+    let client_ip = super::client_ip(request.metadata());
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
@@ -138,7 +139,9 @@ pub async fn change_merchant_password(
     let result = change_password(
         &grpc.db,
         &grpc.sessions,
+        &grpc.login_attempts,
         id,
+        client_ip,
         &input.old_password,
         &input.new_password,
     )

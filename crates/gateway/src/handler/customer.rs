@@ -231,18 +231,19 @@ pub struct ChangePasswordBody {
 pub async fn change_password(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
     Json(body): Json<ChangePasswordBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
-    let reply = client
-        .change_customer_password(ChangeCustomerPasswordRequest {
-            user_id: current.id,
-            old_password: body.old_password,
-            new_password: body.new_password,
-        })
-        .await?
-        .into_inner();
+    let mut request = tonic::Request::new(ChangeCustomerPasswordRequest {
+        user_id: current.id,
+        old_password: body.old_password,
+        new_password: body.new_password,
+    });
+    attach_client_ip(&mut request, ip);
+
+    let reply = client.change_customer_password(request).await?.into_inner();
 
     let Some(status) = reply.status else {
         return Err(ApiError::internal("identity 响应缺少 status"));

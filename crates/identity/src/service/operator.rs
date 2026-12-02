@@ -15,7 +15,7 @@ use crate::service::credential::{
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{
-    validate_email, validate_nickname, validate_password, validate_username,
+    password_too_long, validate_email, validate_nickname, validate_password, validate_username,
 };
 use crate::store::operator::{
     NewOperator, create, find_any, find_by_id, find_by_username,
@@ -37,6 +37,13 @@ pub async fn login<C: ConnectionTrait>(
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
+
+    // 超长密码直接拒绝，不跑 Argon2
+    if password_too_long(&input.password) {
+        return Err(ServiceError::InvalidCredentials(
+            "用户名或密码错误".to_owned(),
+        ));
+    }
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
     attempts
@@ -213,13 +220,20 @@ pub async fn update_nickname<C: ConnectionTrait>(
 pub async fn change_password<C: ConnectionTrait>(
     db: &C,
     sessions: &SessionStore,
+    attempts: &LoginAttemptStore,
     operator_id: Uuid,
+    client_ip: Option<IpAddr>,
     old_password: &str,
     new_password: &str,
 ) -> Result<(), ServiceError> {
     let Some(operator) = find_by_id(db, operator_id).await? else {
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     };
+
+    attempts
+        .ensure_allowed(Role::Operator, &operator.username, client_ip)
+        .await?;
+
     if operator.status != OperatorStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
     }
@@ -227,7 +241,17 @@ pub async fn change_password<C: ConnectionTrait>(
     let Some(password_hash) = operator.password_hash.as_deref() else {
         return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
     };
+    if password_too_long(old_password) {
+        attempts
+            .record_failure(Role::Operator, &operator.username, client_ip)
+            .await;
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
     if !verify_password(password_hash, old_password)? {
+        attempts
+            .record_failure(Role::Operator, &operator.username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
     }
 
@@ -246,6 +270,8 @@ pub async fn change_password<C: ConnectionTrait>(
     if !updated {
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     }
+
+    attempts.clear(Role::Operator, &operator.username).await;
 
     Ok(())
 }

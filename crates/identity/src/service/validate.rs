@@ -44,18 +44,34 @@ pub fn validate_email(email: &str) -> Result<(), ServiceError> {
     Ok(())
 }
 
-/// 密码至少 8 个**字符**（不是字节）。
+/// 密码长度上限：防止超长输入让 Argon2 白烧 CPU。
+pub const MAX_PASSWORD_CHARS: usize = 128;
+
+/// 密码 8–128 个**字符**（不是字节）。
 ///
 /// `chars().count()` 才算对：`"密码密码"` 是 4 个字符 / 8 个字节，
 /// 用 `len()` 会把它当成 8 位放行（踩坑 63）。
 pub fn validate_password(password: &str) -> Result<(), ServiceError> {
-    if password.chars().count() < 8 {
+    let len = password.chars().count();
+
+    if len < 8 {
         return Err(ServiceError::InvalidParams(
             "密码至少需要 8 个字符".to_owned(),
         ));
     }
 
+    if len > MAX_PASSWORD_CHARS {
+        return Err(ServiceError::InvalidParams(format!(
+            "密码不能超过 {MAX_PASSWORD_CHARS} 个字符"
+        )));
+    }
+
     Ok(())
+}
+
+/// 登录用：超长密码直接拒绝，不跑 Argon2。
+pub fn password_too_long(password: &str) -> bool {
+    password.chars().count() > MAX_PASSWORD_CHARS
 }
 
 /// 店铺名 2–64 个字符（trim 之后）。

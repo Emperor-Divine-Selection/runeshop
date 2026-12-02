@@ -507,6 +507,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - `user_id` 只从 token 取，body 里没有这个字段（§9.1）
 
 改密码成功会清 Cookie，并通过 `session_version` 踢掉该账号所有 session（§4.4）。
+旧密码错误**计入登录失败计数**（§6）：5 次后同样返回 `1007`，不能拿来当无限猜密码的口子。
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
@@ -1057,7 +1058,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **3.7 改密码 + 踢全端** ✅ 2026-12-02
       session 值带版本号（`session_version`）；`Change{Customer,Merchant,Operator}Password`
       成功清 Cookie；旧 session 版本对不上 → 1002
-      验收：顾客 / 商户改密 → 旧 Cookie 1002、旧密码 1001、新密码 0；版本 1
+      旧密码错计入登录失败计数（5 次 → 1007）；密码长度 8–128 字符
+      验收：顾客 / 商户改密 → 旧 Cookie 1002、旧密码 1001、新密码 0；版本 1；
+            错 5 次旧密码 → 1007；超长密码 1003（登录侧 1001，不跑 Argon2）
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1639,6 +1642,17 @@ http://localhost:5173 {
       固定窗口变成滑动窗口
     - 正解：`if redis.call('TTL', KEYS[1]) == -1 then EXPIRE end`
     - 同类：`INCR` 用 `count == 1` 判断新 key 是对的；换命令时先确认返回值语义
+
+132. **⚠️ 改密码接口是旧密码的猜解口，必须接同一套失败计数（2026-12-02）**
+    - 只做 `verify_password` 不加锁：拿到有效 session 后可以无限试旧密码，
+      登录的 5 次锁定完全绕过
+    - 修法：`ensure_allowed` → 旧密码错 `record_failure` → 成功 `clear`；
+      `client_ip` 继续从 gRPC metadata 传，IP 维度一起生效
+
+133. **⚠️ 密码没有长度上限 = Argon2 DoS（2026-12-02）**
+    - 原来只校验「至少 8 字符」，登录会对任意长度输入跑 Argon2
+    - 修法：`MAX_PASSWORD_CHARS = 128`；设置类接口超长 → 1003，
+      登录超长直接 1001（不跑 Argon2，不暴露规则）
 
 ---
 

@@ -13,7 +13,7 @@ use crate::service::credential::{
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{
-    validate_email, validate_nickname, validate_password, validate_username,
+    password_too_long, validate_email, validate_nickname, validate_password, validate_username,
 };
 use crate::store::customer::{
     NewCustomer, create, find_by_email, find_by_id, find_by_username,
@@ -76,6 +76,13 @@ pub async fn login<C: ConnectionTrait>(
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
+
+    // 超长密码直接拒绝，不跑 Argon2
+    if password_too_long(&input.password) {
+        return Err(ServiceError::InvalidCredentials(
+            "用户名或密码错误".to_owned(),
+        ));
+    }
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
     attempts
@@ -147,7 +154,9 @@ pub async fn update_nickname<C: ConnectionTrait>(
 pub async fn change_password<C: ConnectionTrait>(
     db: &C,
     sessions: &SessionStore,
+    attempts: &LoginAttemptStore,
     user_id: Uuid,
+    client_ip: Option<IpAddr>,
     old_password: &str,
     new_password: &str,
 ) -> Result<(), ServiceError> {
@@ -155,7 +164,21 @@ pub async fn change_password<C: ConnectionTrait>(
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     };
 
+    attempts
+        .ensure_allowed(Role::Customer, &customer.username, client_ip)
+        .await?;
+
+    if password_too_long(old_password) {
+        attempts
+            .record_failure(Role::Customer, &customer.username, client_ip)
+            .await;
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
     if !verify_password(&customer.password_hash, old_password)? {
+        attempts
+            .record_failure(Role::Customer, &customer.username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
     }
 
@@ -175,6 +198,8 @@ pub async fn change_password<C: ConnectionTrait>(
     if !updated {
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     }
+
+    attempts.clear(Role::Customer, &customer.username).await;
 
     Ok(())
 }

@@ -138,6 +138,7 @@ pub async fn change_customer_password(
     grpc: &IdentityState,
     request: Request<ChangeCustomerPasswordRequest>,
 ) -> Result<Response<ChangeCustomerPasswordResponse>, Status> {
+    let client_ip = super::client_ip(request.metadata());
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
@@ -146,7 +147,9 @@ pub async fn change_customer_password(
     let result = change_password(
         &grpc.db,
         &grpc.sessions,
+        &grpc.login_attempts,
         id,
+        client_ip,
         &input.old_password,
         &input.new_password,
     )

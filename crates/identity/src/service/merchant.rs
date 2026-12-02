@@ -13,7 +13,7 @@ use crate::service::credential::{
 };
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
-use crate::service::validate::{validate_nickname, validate_password};
+use crate::service::validate::{password_too_long, validate_nickname, validate_password};
 use crate::store::merchant::{
     find_by_id, find_by_username, set_password_hash_if_null,
     update_nickname as update_merchant_nickname,
@@ -32,6 +32,13 @@ pub async fn login<C: ConnectionTrait>(
     input: LoginInput,
 ) -> Result<String, ServiceError> {
     let username = normalize_username(&input.username);
+
+    // 超长密码直接拒绝，不跑 Argon2
+    if password_too_long(&input.password) {
+        return Err(ServiceError::InvalidCredentials(
+            "用户名或密码错误".to_owned(),
+        ));
+    }
 
     // 锁定检查放在最前：锁定状态下不查库、不跑 Argon2
     attempts
@@ -215,13 +222,20 @@ pub async fn update_nickname<C: ConnectionTrait>(
 pub async fn change_password<C: ConnectionTrait>(
     db: &C,
     sessions: &SessionStore,
+    attempts: &LoginAttemptStore,
     merchant_id: Uuid,
+    client_ip: Option<IpAddr>,
     old_password: &str,
     new_password: &str,
 ) -> Result<(), ServiceError> {
     let Some(merchant) = find_by_id(db, merchant_id).await? else {
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     };
+
+    attempts
+        .ensure_allowed(Role::Merchant, &merchant.username, client_ip)
+        .await?;
+
     if merchant.status != MerchantStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
     }
@@ -229,7 +243,17 @@ pub async fn change_password<C: ConnectionTrait>(
     let Some(password_hash) = merchant.password_hash.as_deref() else {
         return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
     };
+    if password_too_long(old_password) {
+        attempts
+            .record_failure(Role::Merchant, &merchant.username, client_ip)
+            .await;
+        return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
+    }
+
     if !verify_password(password_hash, old_password)? {
+        attempts
+            .record_failure(Role::Merchant, &merchant.username, client_ip)
+            .await;
         return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
     }
 
@@ -248,6 +272,8 @@ pub async fn change_password<C: ConnectionTrait>(
     if !updated {
         return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
     }
+
+    attempts.clear(Role::Merchant, &merchant.username).await;
 
     Ok(())
 }
