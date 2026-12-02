@@ -29,9 +29,9 @@
 **还不能用**
 
 - merchant 前端：设密页 `/setup?token=...`、登录页
-- 头像上传、catalog / order
+- 媒体基础设施 / 头像上传（设计见 §11.6）、catalog / order
 
-**下一步**：§16 第 4 项 —— 商品写（catalog）。账号 v1 已收口。
+**下一步**：§16 3.10 媒体基础设施 + 头像；之后商品写直接复用 `MediaStore`。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -92,6 +92,8 @@ postgres:5432
 |---|---|---|---|
 | postgres | `postgres:17-alpine` | 5432 | 用户/密码 `runeshop` / `runeshop`；`POSTGRES_DB=runeshop_ops` 是**维护库**，三个业务库由 migration 建 |
 | valkey | `valkey/valkey:8-alpine` | 6379 | session 存储（以后做队列也用它），无密码（仅本地） |
+| mailpit | `ghcr.io/axllent/mailpit:latest` | 1025 / 8025 | 开发期邮件：SMTP + Web UI |
+| garage | `dxflrs/garage:v2.5.0` | 3900 / 3902 / 3903 | 媒体对象存储（S3）；**待加，见 §11.6** |
 
 ```yaml
 # docker-compose.yml 里决定「怎么连」的几行
@@ -777,6 +779,19 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - 校验在 **gateway**（§9 的边界）；前端菜单按权限列表过滤，但服务端必须再拦一次
 - 无权限 → `200 + code 1005`（§6）
 
+### 11.6 媒体存储（2026-12-02 定，待实现）
+
+- **Garage**（S3 兼容，`dxflrs/garage:v2.5.0`）作对象存储；一个 bucket `media`
+  · 前缀：`avatars/{role}/{user_id}/{uuid}.png`、`products/{shop_id}/{uuid}.jpg`
+  · 公开读走 Garage website 模式：`http://media.localhost:3902/...`
+- **共享库 `crates/media`**（不是独立服务）：
+  · `upload_image(kind, owner, bytes) -> key`：解码 → 缩放 → 重新编码（去 EXIF）
+  · 拒绝 SVG / 非图片 / 超过 5MB；`delete(key)`；`public_url(key)`
+  · identity / catalog 都依赖；**不放 `common`**，避免 gateway 也被迫编译 S3 / 图片依赖
+- **DB 只存 key**：三张账号表加 `avatar_key`；出参时用 `MEDIA_PUBLIC_BASE_URL` 拼 `avatar_url`
+- 换头像顺序：上传新 key → 更新 DB → 删旧对象；DB 更新失败则删新对象
+- catalog 后续用 `products.cover_image_key` + 同一个 `MediaStore`
+
 ---
 
 ## 12. 技术选型
@@ -799,6 +814,9 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 | ID | `uuid`（**v7**） |
 | Cookie | `axum-extra`（feature `cookie`） |
 | 邮件 | `lettre` 0.11.24（`tokio1-rustls-tls`）；开发期 Mailpit（`ghcr.io/axllent/mailpit`，1025 SMTP / 8025 Web UI） |
+| 对象存储 | Garage v2.5.0（S3 兼容；`dxflrs/garage`） |
+| 图片处理 | `image` 0.25（解码 / 缩放 / 重编码，去 EXIF） |
+| S3 客户端 | `rust-s3` 0.39（只给 `crates/media`） |
 
 **明确不装**：Kafka、etcd / Consul、K8s、Jaeger、Envoy / Nginx、Redis Cluster。
 
@@ -843,6 +861,13 @@ SMTP_PORT=1025
 SMTP_TLS=none
 MAIL_FROM=no-reply@runeshop.local
 MERCHANT_APP_URL=http://localhost:5174
+GARAGE_S3_ENDPOINT=http://127.0.0.1:3900
+GARAGE_S3_REGION=garage
+GARAGE_S3_BUCKET=media
+GARAGE_S3_ACCESS_KEY=<garage key create 生成>
+GARAGE_S3_SECRET_KEY=<garage key create 生成>
+MEDIA_PUBLIC_BASE_URL=http://media.localhost:3902
+MEDIA_MAX_UPLOAD_BYTES=5242880
 ```
 
 - **代码里 `env::var("X")` 的 X 必须和这里一字不差**（踩坑 7）
@@ -853,7 +878,8 @@ MERCHANT_APP_URL=http://localhost:5174
 - 引导超管读 `BOOTSTRAP_ADMIN_USERNAME/EMAIL/PASSWORD`；`operators` 非空则跳过
 - `SMTP_TLS=none` 只给开发期 Mailpit；生产改 `starttls`，代码不变
 - `MERCHANT_APP_URL` 只用来拼邮件里的设密链接（商户端端口 `5174`）
-- 对象存储键名（`GARAGE_*`）随 §15 的 Garage 未决点一起定，**先不加**
+- `GARAGE_S3_ACCESS_KEY/SECRET_KEY` 由 `garage key create` 生成，只进 `.env`；`MEDIA_*` 是媒体库配置
+- Garage 初始化：`layout assign` → `key create` → `bucket create media` → `bucket website --allow media`（§1.1）
 
 ---
 
@@ -869,6 +895,7 @@ runeshop/
 │   └── order.proto
 ├── crates/
 │   ├── common/                # lib：ApiCode、Role、信封、trace_id、password、config
+│   ├── media/                 # lib：S3 + 图片处理（identity / catalog 共用）
 │   ├── gateway/               # :8080  唯一说 HTTP 的进程（BFF + 协议翻译）
 │   ├── identity/              # :50051 (:8081 only /healthz)
 │   ├── catalog/               # :50052 (:8082 only /healthz)
@@ -929,7 +956,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | # | 事项 | 状态 | 倾向 |
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
-| 2 | 对象存储 / 头像（Garage） | 本期不做 | §12 选型表里已无 Garage；旧第 3 项的头像等这一刀定型后再议 |
+| 2 | 对象存储 / 头像（Garage） | **设计已定（12-02），待实现** | 见 §11.6：Garage + `crates/media`；先头像，catalog 直接复用；不做 CDN / 签名 URL |
 | 3 | 异步（Redis Streams：`XADD` / `XREADGROUP` / `XACK`，幂等 / 重试 / 死信） | 本期不做 | 旧第 6 项。要看清 ack 语义，不上 apalis |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
@@ -989,7 +1016,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       保留 6 个月：启动 + 每 24h 补建未来分区、DROP 过期分区
       验收：登录带 `User-Agent: audit-test/1.0` + `X-Forwarded-For: 10.7.7.7` → SQL 行正确；
             手工建 2025_01 分区后重启 → 被 DROP
-- [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
+- [ ] **3.10 媒体基础设施 + 头像** ← 当前
+      Garage bucket `media`；`crates/media`（`rust-s3` + `image`）；三表 `avatar_key`
+      `POST/DELETE /xxx/auth/avatar`（原始图片字节，≤5MB）；catalog 复用 `MediaStore`
+      验收：上传 PNG → key / DB / `public_url` 正确；替换删旧；非法 / 超大拒绝；无 Cookie 1002
+- [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计），
+      封面图直接复用 `crates/media`
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
