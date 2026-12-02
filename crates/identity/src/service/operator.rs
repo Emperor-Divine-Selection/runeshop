@@ -20,7 +20,7 @@ use crate::service::validate::{
 use crate::store::operator::{
     NewOperator, create, find_any, find_by_id, find_by_username,
     update_nickname as update_operator_nickname,
-    update_password_hash as update_operator_password_hash,
+    update_password_hash_if_matches as update_operator_password_hash,
 };
 use crate::store::{operator_role, operator_role_permission};
 
@@ -238,7 +238,7 @@ pub async fn change_password<C: ConnectionTrait>(
         return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
     }
 
-    let Some(password_hash) = operator.password_hash.as_deref() else {
+    let Some(old_password_hash) = operator.password_hash.clone() else {
         return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
     };
     if password_too_long(old_password) {
@@ -248,7 +248,7 @@ pub async fn change_password<C: ConnectionTrait>(
         return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
     }
 
-    if !verify_password(password_hash, old_password)? {
+    if !verify_password(&old_password_hash, old_password)? {
         attempts
             .record_failure(Role::Operator, &operator.username, client_ip)
             .await;
@@ -262,13 +262,17 @@ pub async fn change_password<C: ConnectionTrait>(
         ));
     }
 
-    let password_hash = hash_password(new_password)?;
+    let new_password_hash = hash_password(new_password)?;
 
     sessions.bump_version(Role::Operator, &operator_id).await?;
 
-    let updated = update_operator_password_hash(db, operator_id, password_hash).await?;
+    let updated =
+        update_operator_password_hash(db, operator_id, old_password_hash, new_password_hash)
+            .await?;
     if !updated {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::StateChanged(
+            "密码已被修改，请重新登录".to_owned(),
+        ));
     }
 
     attempts.clear(Role::Operator, &operator.username).await;

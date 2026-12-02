@@ -63,15 +63,17 @@ pub async fn update_nickname<C: ConnectionTrait>(
     Ok(result.rows_affected > 0)
 }
 
-pub async fn update_password_hash<C: ConnectionTrait>(
+pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
     db: &C,
     id: Uuid,
+    old_password_hash: String,
     password_hash: String,
 ) -> Result<bool, StoreError> {
     let result = Operators::update_many()
         .col_expr(Column::PasswordHash, Expr::value(password_hash))
         .col_expr(Column::UpdatedAt, Expr::current_timestamp())
         .filter(Column::Id.eq(id))
+        .filter(Column::PasswordHash.eq(old_password_hash))
         .exec(db)
         .await?;
 

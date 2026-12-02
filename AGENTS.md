@@ -511,9 +511,11 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
-| `POST /customer/auth/password` | customer | `{old_password,new_password}` | `200 + code:0` + 清 Cookie | `1001` 旧密码错 / `1003` 新密码不合法、与旧相同 |
-| `POST /merchant/auth/password` | merchant | 同上 | 同上 | `1002` 冻结 / `1001` / `1003` |
-| `POST /operator/auth/password` | operator | 同上 | 同上 | `1002` 停用 / `1001` / `1003` |
+| `POST /customer/auth/password` | customer | `{old_password,new_password}` | `200 + code:0` + 清 Cookie | `1001` 旧密码错 / `1003` 新密码不合法、与旧相同 / `1006` 并发改密 |
+| `POST /merchant/auth/password` | merchant | 同上 | 同上 | `1002` 冻结 / `1001` / `1003` / `1006` |
+| `POST /operator/auth/password` | operator | 同上 | 同上 | `1002` 停用 / `1001` / `1003` / `1006` |
+
+并发改密用条件更新：`UPDATE ... WHERE password_hash = 旧哈希`，0 行受影响 → `1006`。
 
 ### 入驻申请接口（2026-11-28 补）
 
@@ -1060,7 +1062,8 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       成功清 Cookie；旧 session 版本对不上 → 1002
       旧密码错计入登录失败计数（5 次 → 1007）；密码长度 8–128 字符
       验收：顾客 / 商户改密 → 旧 Cookie 1002、旧密码 1001、新密码 0；版本 1；
-            错 5 次旧密码 → 1007；超长密码 1003（登录侧 1001，不跑 Argon2）
+            错 5 次旧密码 → 1007；超长密码 1003（登录侧 1001，不跑 Argon2）；
+            并发两个改密 → 一个 0、一个 1006，只有赢家的新密码能登录
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1653,6 +1656,12 @@ http://localhost:5173 {
     - 原来只校验「至少 8 字符」，登录会对任意长度输入跑 Argon2
     - 修法：`MAX_PASSWORD_CHARS = 128`；设置类接口超长 → 1003，
       登录超长直接 1001（不跑 Argon2，不暴露规则）
+
+134. **⚠️ 改密码的 UPDATE 要带 `WHERE password_hash = 旧哈希`（2026-12-02）**
+    - 两个并发请求都验过旧密码时，无条件 UPDATE 会让后写的覆盖先写的，
+      两个请求都返回成功，用户不知道哪个密码有效
+    - 条件更新 0 行 → `1006`；只有赢家生效
+    - 和 approve 的 `WHERE status='pending'` 同一个套路：把判定写进 UPDATE
 
 ---
 

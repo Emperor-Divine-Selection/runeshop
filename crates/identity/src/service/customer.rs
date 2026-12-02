@@ -18,7 +18,7 @@ use crate::service::validate::{
 use crate::store::customer::{
     NewCustomer, create, find_by_email, find_by_id, find_by_username,
     update_nickname as update_customer_nickname,
-    update_password_hash as update_customer_password_hash,
+    update_password_hash_if_matches as update_customer_password_hash,
 };
 
 #[derive(Debug)]
@@ -175,7 +175,9 @@ pub async fn change_password<C: ConnectionTrait>(
         return Err(ServiceError::InvalidCredentials("旧密码不正确".to_owned()));
     }
 
-    if !verify_password(&customer.password_hash, old_password)? {
+    let old_password_hash = customer.password_hash.clone();
+
+    if !verify_password(&old_password_hash, old_password)? {
         attempts
             .record_failure(Role::Customer, &customer.username, client_ip)
             .await;
@@ -194,9 +196,12 @@ pub async fn change_password<C: ConnectionTrait>(
     // 先踢人：改库失败时密码没变，用户还能用旧密码重新登录
     sessions.bump_version(Role::Customer, &user_id).await?;
 
-    let updated = update_customer_password_hash(db, user_id, password_hash).await?;
+    let updated =
+        update_customer_password_hash(db, user_id, old_password_hash, password_hash).await?;
     if !updated {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::StateChanged(
+            "密码已被修改，请重新登录".to_owned(),
+        ));
     }
 
     attempts.clear(Role::Customer, &customer.username).await;
