@@ -156,6 +156,20 @@ impl identity_service_server::IdentityService for IdentityState {
         operator::change_operator_password(self, request).await
     }
 
+    async fn list_unactivated_merchants(
+        &self,
+        request: Request<ListUnactivatedMerchantsRequest>,
+    ) -> Result<Response<ListUnactivatedMerchantsResponse>, Status> {
+        application::list_unactivated_merchants_rpc(self, request).await
+    }
+
+    async fn resend_merchant_invite(
+        &self,
+        request: Request<ResendMerchantInviteRequest>,
+    ) -> Result<Response<ResendMerchantInviteResponse>, Status> {
+        application::resend_merchant_invite(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,

@@ -1,10 +1,15 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
-use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder,
+};
 use uuid::Uuid;
 
 use crate::model::merchants::{ActiveModel, Column, Model};
-use crate::model::prelude::Merchants;
+use crate::model::prelude::{Merchants, Shops};
+use crate::model::sea_orm_active_enums::MerchantStatus;
+use crate::model::shops::Model as ShopModel;
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -107,4 +112,23 @@ pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
         .await?;
 
     Ok(result.rows_affected > 0)
+}
+
+/// 已通过审批、但还没设密码的 active 商户。
+pub async fn list_unactivated_page<C: ConnectionTrait>(
+    db: &C,
+    page: u64,
+    page_size: u64,
+) -> Result<(Vec<(Model, Option<ShopModel>)>, u64), StoreError> {
+    let paginator = Merchants::find()
+        .filter(Column::PasswordHash.is_null())
+        .filter(Column::Status.eq(MerchantStatus::Active))
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .find_also_related(Shops)
+        .paginate(db, page_size);
+
+    let total = paginator.num_items().await?;
+    let items = paginator.fetch_page(page.saturating_sub(1)).await?;
+    Ok((items, total))
 }

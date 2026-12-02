@@ -1,9 +1,10 @@
+use sea_orm::entity::prelude::DateTimeWithTimeZone;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::mailer::Mailer;
 use crate::model::merchant_applications::Model;
-use crate::model::sea_orm_active_enums::ApplicationStatus;
+use crate::model::sea_orm_active_enums::{ApplicationStatus, MerchantStatus};
 use crate::service::credential::{setup_token::SetupTokenStore, token::generate_token};
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
@@ -223,6 +224,109 @@ pub async fn reject<C: ConnectionTrait>(
         return Err(ServiceError::StateChanged(
             "申请单不存在或已处理".to_owned(),
         ));
+    }
+
+    Ok(())
+}
+
+#[derive(Debug)]
+pub struct UnactivatedMerchant {
+    pub id: Uuid,
+    pub shop_name: String,
+    pub username: String,
+    pub email: String,
+    pub created_at: DateTimeWithTimeZone,
+}
+
+#[derive(Debug)]
+pub struct UnactivatedPage {
+    pub items: Vec<UnactivatedMerchant>,
+    pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+/// 已通过审批、但还没设密码的 active 商户。
+pub async fn list_unactivated_merchants<C: ConnectionTrait>(
+    db: &C,
+    page: u32,
+    page_size: u32,
+) -> Result<UnactivatedPage, ServiceError> {
+    let page = page.max(1);
+    let page_size = page_size.clamp(1, 100);
+
+    let (rows, total) = merchant::list_unactivated_page(db, page as u64, page_size as u64).await?;
+
+    let items = rows
+        .into_iter()
+        .map(|(merchant, shop)| {
+            let shop_name = match shop {
+                Some(shop) => shop.name,
+                None => {
+                    tracing::error!(
+                        merchant_id = %merchant.id,
+                        shop_id = %merchant.shop_id,
+                        "商户的店铺不存在"
+                    );
+                    String::new()
+                }
+            };
+
+            UnactivatedMerchant {
+                id: merchant.id,
+                shop_name,
+                username: merchant.username,
+                email: merchant.email,
+                created_at: merchant.created_at,
+            }
+        })
+        .collect();
+
+    Ok(UnactivatedPage {
+        items,
+        total,
+        page,
+        page_size,
+    })
+}
+
+/// 重发邀请：版本 +1 让旧链接失效，再发一封新邮件。
+pub async fn resend_invite<C: ConnectionTrait>(
+    db: &C,
+    setup_tokens: &SetupTokenStore,
+    mailer: &Mailer,
+    merchant_app_url: &str,
+    merchant_id: Uuid,
+) -> Result<(), ServiceError> {
+    let Some(merchant) = merchant::find_by_id(db, merchant_id).await? else {
+        return Err(ServiceError::StateChanged("商户不存在".to_owned()));
+    };
+
+    if merchant.password_hash.is_some() {
+        return Err(ServiceError::StateChanged(
+            "该商户已激活，无需重发邀请".to_owned(),
+        ));
+    }
+    if merchant.status != MerchantStatus::Active {
+        return Err(ServiceError::StateChanged("账号已被冻结".to_owned()));
+    }
+
+    let token = generate_token()?;
+    setup_tokens.reissue(&token, merchant.id).await?;
+
+    let link = format!(
+        "{}/setup?token={token}",
+        merchant_app_url.trim_end_matches('/')
+    );
+
+    if let Err(err) = mailer.send_invite(&merchant.email, &link).await {
+        tracing::error!(
+            merchant_id = %merchant.id,
+            email = %merchant.email,
+            error = %err,
+            "重发邀请邮件失败"
+        );
+        return Err(ServiceError::Internal("邀请邮件发送失败".to_owned()));
     }
 
     Ok(())

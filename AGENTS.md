@@ -42,7 +42,7 @@ IP 由 gateway 取、经 gRPC metadata `x-client-ip` 传到 identity。**
 失败只记日志；token 不再进日志。Mailpit 开发期在 `:8025`。
 operator 前端（NSH，`d842335`）已完成登录 + 审核列表 + 详情 + 通过/拒绝；
 设密页属于商户端，尚未开始。三端账号加 `nickname`，`PATCH /xxx/auth/me` 可改；
-改密码用 `session_version` 踢掉全端 session。**
+改密码用 `session_version` 踢掉全端 session；重发邀请用 `setup_version` 作废旧链接。**
 
 2026-11-12 的定稿推翻了 11-11 晚那版骨架的四条口径：
 
@@ -536,6 +536,18 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 审批提交后**发邀请邮件**到申请邮箱，链接 `{MERCHANT_APP_URL}/setup?token=...`；
   发信失败只记日志，不影响审批。token 不再写日志
 
+### 商户管理（2026-12-02 补）
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant_application.list` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
+| `POST /operator/merchants/{id}/resend-invite` | operator + `merchant_application.review` | `200 + code:0` | `1006` 已激活/冻结/不存在；`5000` 邮件失败 |
+
+- 列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
+- 重发：`setup_version + 1` → 旧链接全部失效 → 发新邮件；这次发信是主操作，
+  失败返回 5000，不静默成功
+- 权限暂时复用 `merchant_application.*`；以后细分再加 `merchant.invite`
+
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
 
@@ -828,6 +840,8 @@ curl -i -b /tmp/ck localhost:8080/customer/auth/me                  # 200 + code
 - 未激活时登录返回与密码错**完全相同**的 `200 + 1001`（防用户名枚举，踩坑 51）
 - 邀请过期由运营「重发邀请」（重新生成 token，不重建账号）
 - **同一套 token 机制给「忘记密码」和「邀请店小二」复用**，只是 TTL 不同
+- **重发邀请必须让旧链接失效**：`setup_version:{merchant_id}` 版本 +1，
+  token 值带版本号；旧 token 即使没被消费也对不上版本（同 session 版本号）
 
 申请表列：`id / shop_name / username / email / status / reviewed_by / reviewed_at / review_note /
 created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 CHECK 保证
@@ -1064,6 +1078,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       验收：顾客 / 商户改密 → 旧 Cookie 1002、旧密码 1001、新密码 0；版本 1；
             错 5 次旧密码 → 1007；超长密码 1003（登录侧 1001，不跑 Argon2）；
             并发两个改密 → 一个 0、一个 1006，只有赢家的新密码能登录
+- [x] **3.8 重发邀请** ✅ 2026-12-02
+      未激活商户列表 + `ResendMerchantInvite`；`setup_version + 1` 让旧链接失效
+      验收：连发两次 → 旧 token 1006、新 token 0；激活后列表消失、再重发 1006
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计）
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
@@ -1662,6 +1679,13 @@ http://localhost:5173 {
       两个请求都返回成功，用户不知道哪个密码有效
     - 条件更新 0 行 → `1006`；只有赢家生效
     - 和 approve 的 `WHERE status='pending'` 同一个套路：把判定写进 UPDATE
+
+135. **⚠️ 重发邀请必须让旧 token 失效（2026-12-02）**
+    - 只发新 token、不处理旧的：每封邮件都是一把有效钥匙，旧邮件被找回仍能设密
+    - 修法：`setup_version:{merchant_id}` 版本 +1，token 值带版本号；
+      旧 token 版本对不上即失效
+    - 和 `session_version` 踢全端、改密码并发条件更新是同一类思路：
+      **把「这是不是最新」写进数据，而不是靠事后清理**
 
 ---
 

@@ -54,6 +54,22 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 "merchant_application.review",
             ),
         )
+        .route(
+            "/operator/merchants/unactivated",
+            guarded(
+                get(operator::list_unactivated_merchants),
+                &state,
+                "merchant_application.list",
+            ),
+        )
+        .route(
+            "/operator/merchants/{id}/resend-invite",
+            guarded(
+                post(operator::resend_invite),
+                &state,
+                "merchant_application.review",
+            ),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

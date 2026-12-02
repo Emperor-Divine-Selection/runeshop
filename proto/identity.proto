@@ -71,6 +71,10 @@ service IdentityService {
   rpc ApproveMerchantApplication(ApproveMerchantApplicationRequest) returns (ApproveMerchantApplicationResponse);
   rpc RejectMerchantApplication(RejectMerchantApplicationRequest)   returns (RejectMerchantApplicationResponse);
 
+  // 已通过但还没设密的商户（运营重发邀请用）
+  rpc ListUnactivatedMerchants(ListUnactivatedMerchantsRequest) returns (ListUnactivatedMerchantsResponse);
+  rpc ResendMerchantInvite(ResendMerchantInviteRequest)         returns (ResendMerchantInviteResponse);
+
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
 
@@ -263,6 +267,36 @@ message MerchantApplication {
   string            review_note = 6;
   string            created_at  = 7;   // RFC3339 UTC
   string            reviewed_at = 8;   // 空串 = 未审核
+}
+
+// 已通过、已建账号，但还没设密码的商户
+message MerchantSummary {
+  string id         = 1;
+  string shop_name  = 2;
+  string username   = 3;
+  string email      = 4;
+  string created_at = 5;   // RFC3339 UTC
+}
+
+message ListUnactivatedMerchantsRequest {
+  uint32 page      = 1;
+  uint32 page_size = 2;
+}
+
+message ListUnactivatedMerchantsResponse {
+  BusinessStatus      status    = 1;
+  repeated MerchantSummary merchants = 2;
+  uint64              total     = 3;
+  uint32              page      = 4;
+  uint32              page_size = 5;
+}
+
+message ResendMerchantInviteRequest {
+  string merchant_id = 1;
+}
+
+message ResendMerchantInviteResponse {
+  BusinessStatus status = 1;
 }
 
 message SubmitMerchantApplicationRequest {

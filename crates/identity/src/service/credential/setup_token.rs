@@ -23,11 +23,27 @@ impl SetupTokenStore {
         })
     }
 
-    /// 审批通过时发一把钥匙：`setup:{token}` → `merchant:{id}`，7 天过期。
+    /// 首次发钥匙：`setup:{token}` → `merchant:{id}:{version}`。
     pub async fn issue(&self, token: &str, merchant_id: Uuid) -> Result<(), SetupTokenError> {
+        let version = self.version(merchant_id).await?;
+        self.save(token, merchant_id, version).await
+    }
+
+    /// 重发：版本 +1，所有旧 token 的版本对不上，立即失效。
+    pub async fn reissue(&self, token: &str, merchant_id: Uuid) -> Result<(), SetupTokenError> {
+        let version = self.bump_version(merchant_id).await?;
+        self.save(token, merchant_id, version).await
+    }
+
+    async fn save(
+        &self,
+        token: &str,
+        merchant_id: Uuid,
+        version: u64,
+    ) -> Result<(), SetupTokenError> {
         let mut connection = self.connection.clone();
         let key = format!("setup:{token}");
-        let value = format!("merchant:{merchant_id}");
+        let value = format!("merchant:{merchant_id}:{version}");
         let _: () = connection.set_ex(key, value, self.ttl_seconds).await?;
         Ok(())
     }
@@ -42,21 +58,69 @@ impl SetupTokenStore {
             return Ok(None);
         };
 
-        let Some((role, id)) = value.split_once(':') else {
+        let parts: Vec<&str> = value.split(':').collect();
+        if parts.len() != 3 {
             tracing::warn!(reason = "malformed_setup_value", "setup token 的值解析失败");
             return Ok(None);
-        };
-        if role != "merchant" {
-            tracing::warn!(role, "setup token 的端类型不对");
+        }
+        if parts[0] != "merchant" {
+            tracing::warn!(role = parts[0], "setup token 的端类型不对");
             return Ok(None);
         }
 
-        match Uuid::parse_str(id) {
-            Ok(merchant_id) => Ok(Some(merchant_id)),
+        let Ok(merchant_id) = Uuid::parse_str(parts[1]) else {
+            tracing::warn!(reason = "bad_merchant_id", "setup token 里的 id 不合法");
+            return Ok(None);
+        };
+        let Ok(token_version) = parts[2].parse::<u64>() else {
+            tracing::warn!(reason = "bad_setup_version", "setup token 里的版本号不合法");
+            return Ok(None);
+        };
+
+        // 版本对不上 = 运营重发过邀请，旧链接作废
+        let current_version = self.version(merchant_id).await?;
+        if token_version != current_version {
+            tracing::warn!(
+                %merchant_id,
+                token_version,
+                current_version,
+                "setup token 版本已过期"
+            );
+            return Ok(None);
+        }
+
+        Ok(Some(merchant_id))
+    }
+
+    async fn version(&self, merchant_id: Uuid) -> Result<u64, SetupTokenError> {
+        let mut connection = self.connection.clone();
+        let key = version_key(merchant_id);
+
+        let value: Option<String> = connection.get(key).await?;
+        let Some(value) = value else {
+            return Ok(0);
+        };
+
+        match value.parse::<u64>() {
+            Ok(version) => Ok(version),
             Err(_) => {
-                tracing::warn!(reason = "bad_merchant_id", "setup token 里的 id 不合法");
-                Ok(None)
+                tracing::warn!(
+                    reason = "bad_setup_version",
+                    "setup version 不是整数，按 0 处理"
+                );
+                Ok(0)
             }
         }
     }
+
+    async fn bump_version(&self, merchant_id: Uuid) -> Result<u64, SetupTokenError> {
+        let mut connection = self.connection.clone();
+        let key = version_key(merchant_id);
+        let version: u64 = connection.incr(key, 1).await?;
+        Ok(version)
+    }
+}
+
+fn version_key(merchant_id: Uuid) -> String {
+    format!("setup_version:{merchant_id}")
 }

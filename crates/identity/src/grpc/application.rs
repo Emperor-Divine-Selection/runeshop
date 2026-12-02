@@ -3,14 +3,17 @@ use uuid::Uuid;
 
 use crate::model::merchant_applications::Model;
 use crate::model::sea_orm_active_enums::ApplicationStatus as DomainStatus;
-use crate::service::application::{SubmitInput, approve, list, reject, submit};
+use crate::service::application::{
+    SubmitInput, approve, list, list_unactivated_merchants, reject, resend_invite, submit,
+};
 
 use super::{
     ApproveMerchantApplicationRequest, ApproveMerchantApplicationResponse, IdentityState,
-    ListMerchantApplicationsRequest, ListMerchantApplicationsResponse, MerchantApplication,
-    RejectMerchantApplicationRequest, RejectMerchantApplicationResponse,
-    SubmitMerchantApplicationRequest, SubmitMerchantApplicationResponse, ok_status,
-    to_business_status, to_transport_status,
+    ListMerchantApplicationsRequest, ListMerchantApplicationsResponse,
+    ListUnactivatedMerchantsRequest, ListUnactivatedMerchantsResponse, MerchantApplication,
+    MerchantSummary, RejectMerchantApplicationRequest, RejectMerchantApplicationResponse,
+    ResendMerchantInviteRequest, ResendMerchantInviteResponse, SubmitMerchantApplicationRequest,
+    SubmitMerchantApplicationResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn submit_merchant_application(
@@ -161,6 +164,73 @@ pub async fn reject_merchant_application(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(RejectMerchantApplicationResponse {
+                status: Some(status),
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn list_unactivated_merchants_rpc(
+    grpc: &IdentityState,
+    request: Request<ListUnactivatedMerchantsRequest>,
+) -> Result<Response<ListUnactivatedMerchantsResponse>, Status> {
+    let input = request.into_inner();
+
+    let result = list_unactivated_merchants(&grpc.db, input.page, input.page_size).await;
+
+    match result {
+        Ok(page) => Ok(Response::new(ListUnactivatedMerchantsResponse {
+            status: Some(ok_status()),
+            merchants: page
+                .items
+                .into_iter()
+                .map(|merchant| MerchantSummary {
+                    id: merchant.id.to_string(),
+                    shop_name: merchant.shop_name,
+                    username: merchant.username,
+                    email: merchant.email,
+                    created_at: merchant.created_at.to_rfc3339(),
+                })
+                .collect(),
+            total: page.total,
+            page: page.page,
+            page_size: page.page_size,
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListUnactivatedMerchantsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn resend_merchant_invite(
+    grpc: &IdentityState,
+    request: Request<ResendMerchantInviteRequest>,
+) -> Result<Response<ResendMerchantInviteResponse>, Status> {
+    let input = request.into_inner();
+
+    let merchant_id = Uuid::parse_str(&input.merchant_id)
+        .map_err(|_| Status::invalid_argument("merchant_id 不是合法 UUID"))?;
+
+    let result = resend_invite(
+        &grpc.db,
+        &grpc.setup_tokens,
+        &grpc.mailer,
+        &grpc.merchant_app_url,
+        merchant_id,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ResendMerchantInviteResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ResendMerchantInviteResponse {
                 status: Some(status),
             })),
             None => Err(to_transport_status(err)),
