@@ -19,6 +19,7 @@ pub struct Model {
     pub email: String,
     pub status: MerchantStatus,
     pub nickname: Option<String>,
+    pub avatar_key: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

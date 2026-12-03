@@ -11,6 +11,7 @@ mod m20261122_110000_create_table_merchants;
 mod m20261126_120000_create_table_operator_auth;
 mod m20261202_090000_add_nickname_to_accounts;
 mod m20261202_100000_create_table_login_audits;
+mod m20261203_090000_add_avatar_key_to_accounts;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -25,6 +26,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261126_120000_create_table_operator_auth::Migration),
             Box::new(m20261202_090000_add_nickname_to_accounts::Migration),
             Box::new(m20261202_100000_create_table_login_audits::Migration),
+            Box::new(m20261203_090000_add_avatar_key_to_accounts::Migration),
         ]
     }
 }

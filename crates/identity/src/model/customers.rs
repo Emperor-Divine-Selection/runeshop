@@ -15,6 +15,7 @@ pub struct Model {
     #[sea_orm(unique)]
     pub email: String,
     pub nickname: Option<String>,
+    pub avatar_key: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
