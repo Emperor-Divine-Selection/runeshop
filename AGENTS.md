@@ -12,10 +12,64 @@
 >
 > **章节号与《定稿总表》1–15 一一对应**，所以总表里那句「以 `AGENTS.md` 第十一节为准」指的就是 §11。
 > 总表与本文件冲突时，以总表 + 本文 §11 为准（本文是总表的展开，不是第二个真相）。
+> 看不懂缩写时，先翻下面的「术语表」。
 
 ---
 
-## 0. 当前状态（2026-12-02，先读这段）
+## 术语表（看不懂缩写时先翻这里）
+
+用一句话解释，不追求教科书定义。正文里第一次出现时也会尽量补一句。
+
+| 类别 | 词 | 人话 |
+|---|---|---|
+| 基础设施 | **S3** | 亚马逊定的一套「存文件」接口；别家可以照着实现。 |
+| 基础设施 | **Garage** | 我们本地跑的文件仓库，按 S3 那套接口说话。 |
+| 基础设施 | **bucket** | 仓库里的一个抽屉；我们只有一个，叫 `media`。 |
+| 基础设施 | **object key** | 文件在抽屉里的路径，比如 `avatars/customer/{user_id}/{uuid}.png`；数据库只存这个路径，不存图片本身。 |
+| 基础设施 | **EXIF** | 照片里附带的拍摄信息（GPS、设备型号）；重新编码会丢掉它。 |
+| 基础设施 | **Valkey** | 一个存在内存里的小仓库，按「键 → 值」查数据；本项目用它放登录凭证。 |
+| 基础设施 | **PostgreSQL / PG** | 我们用的数据库；一个实例里跑三个库。 |
+| 基础设施 | **migration** | 数据库结构变更脚本；建库、建表、加列都靠它。 |
+| 基础设施 | **partition** | 把一张大表按月切成小表；删旧数据时直接扔整块，不用一行行删。 |
+| 服务通信 | **gRPC** | 后端服务之间打电话的方式；浏览器不直接打，只有 gateway 打。 |
+| 服务通信 | **HTTP** | 浏览器和服务器说话的方式；本项目只有 gateway 对外说 HTTP。 |
+| 服务通信 | **JSON** | 一种文本数据格式，长成 `{ "键": "值" }`；接口请求和响应都用它。 |
+| 服务通信 | **REST** | 用 URL 表示资源、用 GET / POST 表示动作的接口风格。 |
+| 服务通信 | **proto** | 服务之间的合同：有哪些方法、参数和返回值长什么样。 |
+| 服务通信 | **protobuf** | proto 合同对应的二进制编码；比 JSON 小，机器读得快。 |
+| 服务通信 | **tonic** | Rust 里实现 gRPC 的库；proto 是合同，tonic 按合同生成代码。 |
+| 服务通信 | **BFF / gateway** | 前端的唯一入口：先验登录，再把请求转给内部服务。BFF = Backend for Frontend。 |
+| 服务通信 | **中间件** | 请求进入具体处理函数前先经过的一层检查；本项目用它验登录、查权限。 |
+| 服务通信 | **DTO** | 专门给接口用的数据形状；不直接把数据库表丢给前端。 |
+| 服务通信 | **entity** | 数据库表在 Rust 里的对应结构。 |
+| 接口 | **信封** | 所有接口响应共用的外壳：`code` / `message` / `data` / `meta` / `trace_id`。 |
+| 认证 | **激活** | 商户通过邀请邮件设置登录密码，账号从「不能登录」变成「能登录」。 |
+| 认证 | **待审 / pending** | 商户提交了申请，运营还没点通过或拒绝。 |
+| 认证 | **session** | 服务端记的「谁登录了」；浏览器只拿一串 token。 |
+| 认证 | **token** | 登录凭证那串随机字符；本项目放在 httpOnly Cookie 里。 |
+| 认证 | **Cookie** | 浏览器自动携带的小纸条；httpOnly 表示 JS 读不到。 |
+| 认证 | **TTL** | 有效期；到点自动删除。 |
+| 认证 | **JWT** | 一种把登录信息直接写进凭证里的做法；本项目不用它，用服务端 session。 |
+| 认证 | **RBAC** | 按角色发权限：权限 → 组 → 人。 |
+| 认证 | **Argon2** | 把密码搅成一串无法还原的字符的算法；数据库只存结果，不存明文。 |
+| 数据库 | **事务** | 一组数据库操作，要么全成功，要么全回滚。 |
+| 数据库 | **幂等** | 同一个操作做多次，结果和做一次一样。 |
+| 数据库 | **schema** | 一个数据库里的命名空间，可以放一组表；本项目刻意不用它分服务，改用三个独立数据库。 |
+| 数据库 | **UUID v7** | 带时间前缀的随机编号，用来当主键；比自增数字难猜，也比纯随机好排序。 |
+| 数据 | **归一化** | 把输入统一成同一种写法，比如去掉首尾空格、用户名转小写。 |
+| 安全 | **IDOR** | 越权：改个 id 就能看别人的数据。 |
+| 安全 | **CSRF** | 冒用你的登录态，替你发请求。 |
+| 安全 | **XSS** | 往页面里塞脚本，偷你的数据。 |
+| 安全 | **SVG** | 一种用文字描述图形的图片格式，里面可以藏脚本；头像上传直接拒绝。 |
+| 安全 | **TOCTOU** | 先查后写之间状态变了：检查时还在，写的时候没了。 |
+| 安全 | **fail-open** | 出故障时选择放行，不阻断主流程；代价是可能少拦一次。 |
+| 体验 | **降级** | 依赖挂了时返回「未知 / 旧数据」，而不是整个报错。 |
+| 前端 | **SSR** | 服务端渲染；页面在服务器先拼好再发给浏览器。 |
+| 前端 | **CDN** | 把图片缓存到离用户近的服务器；本项目暂时不上。 |
+
+---
+
+## 0. 当前状态（2026-12-03，先读这段）
 
 **能用了**
 
@@ -23,15 +77,16 @@
 - 商户入驻后端闭环：提交 → 审核 → 邀请邮件 → 设密 → 登录；可重发邀请
 - 账号：nickname、改密码（踢全端）、登录失败计数（账号 5 次 / IP 20 个不同账号 / 15 分钟 → 1007）
 - 登录成功审计：`login_audits` 按月分区，保留 6 个月
+- 媒体基础设施：Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除 / 公开 URL）
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
-- 基础设施：PG 17 + Valkey 8 + Mailpit；gRPC reflection；日志默认过滤 sqlx
+- 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
+- 头像上传接口（`avatar_key` + 上传 / 删除）；catalog / order
 - merchant 前端：设密页 `/setup?token=...`、登录页
-- 媒体基础设施 / 头像上传（设计见 §11.6）、catalog / order
 
-**下一步**：§16 3.10 媒体基础设施 + 头像；之后商品写直接复用 `MediaStore`。
+**下一步**：§16 3.10 头像上传（Garage + `crates/media` 已就绪）；之后商品写直接复用 `MediaStore`。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -42,6 +97,7 @@
 | 11-12 | 定稿：三库 `*_db`、`order` 取代 `merchant`、Session+Valkey、信封 `code:0` |
 | 11-13 | 骨架落地；建库改由 migration 二进制负责 |
 | 11-21 ~ 12-02 | customers 八步、三端认证、入驻审核/激活/邮件、登录防护、nickname、改密码、重发邀请 |
+| 12-03 | Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除）；网关错误出口和启动错误改人话 |
 
 - 旧单体实现存档在 tag `legacy-monolith-20261111`（`5e6132e`）：
   `git fetch origin tag legacy-monolith-20261111 && git switch --detach legacy-monolith-20261111`
@@ -93,7 +149,7 @@ postgres:5432
 | postgres | `postgres:17-alpine` | 5432 | 用户/密码 `runeshop` / `runeshop`；`POSTGRES_DB=runeshop_ops` 是**维护库**，三个业务库由 migration 建 |
 | valkey | `valkey/valkey:8-alpine` | 6379 | session 存储（以后做队列也用它），无密码（仅本地） |
 | mailpit | `ghcr.io/axllent/mailpit:latest` | 1025 / 8025 | 开发期邮件：SMTP + Web UI |
-| garage | `dxflrs/garage:v2.5.0` | 3900 / 3902 / 3903 | 媒体对象存储（S3）；**待加，见 §11.6** |
+| garage | `dxflrs/garage:v2.5.0` | 3900 / 3902 / 3903 | 媒体对象存储（S3）；bucket `media`，见 §11.6 |
 
 ```yaml
 # docker-compose.yml 里决定「怎么连」的几行
@@ -123,7 +179,7 @@ environment:
 - **禁止**应用启动时自动跑迁移：多副本会并发抢同一批 pending 迁移，sea-orm 不加锁
 - **权限**：`CREATE DATABASE` 要 `CREATEDB`（本地 `runeshop` 是超级用户，生产需单独授）
 
-> Garage（对象存储）与 Jaeger（trace UI）的容器已删 —— 见 §12 的「明确不装」和 §15 的未决点。
+> Garage 已加回（见 §11.6）；Jaeger 仍不装（见 §12 的「明确不装」）。
 
 ---
 
@@ -135,6 +191,8 @@ environment:
 | identity | ❌ 内网 | 50051 | 8081 只有 `/healthz` | gateway、catalog、order |
 | catalog | ❌ 内网 | 50052 | 8082 只有 `/healthz` | gateway、order |
 | order | ❌ 内网 | 50053 | 8083 只有 `/healthz` | gateway |
+
+> 一句话：gRPC 是后端服务之间的内部电话；浏览器只说 HTTP，gateway 负责转接。
 
 **关键约束**
 
@@ -150,6 +208,8 @@ environment:
 ---
 
 ## 3. BFF：Rust axum gateway（不是 Nuxt Nitro）
+
+> BFF = Backend for Frontend，前端的专属后端；它不是业务服务，只做验身份和转接。
 
 ```
 浏览器 ──Cookie(httpOnly)──> gateway(axum :8080) ──gRPC──> identity / catalog / order
@@ -176,6 +236,8 @@ environment:
 - 本项目 = **Cookie + Token**：浏览器带 Cookie → gateway 取出 token 调 `ValidateSession` → identity 查 Valkey
 
 ### 4.2 Cookie 属性（写死）
+
+> Cookie 是浏览器自动携带的小纸条；`HttpOnly` 表示 JS 看不见它，`SameSite` 决定跨站时带不带。
 
 ```
 Set-Cookie: session_customer={token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=86400
@@ -439,7 +501,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
-| `PATCH /customer/auth/me` | customer | `{nickname}` | `data:{nickname}` | `1003` 长度 / 控制字符 |
+| `PATCH /customer/auth/me` | customer | `{nickname}` | `data:{nickname}` | `1003` 长度 / 看不见的特殊符号 |
 | `PATCH /merchant/auth/me` | merchant | 同上 | 同上 | `1002` 冻结 / `1003` |
 | `PATCH /operator/auth/me` | operator | 同上 | 同上 | `1002` 停用 / `1003` |
 
@@ -462,11 +524,11 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `POST /merchant/applications` | **公开**（申请人还没有账号） | `201 + {id}` | `1004` 待审重复 / `1003` 参数 |
-| `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` status 非法 |
+| `POST /merchant/applications` | **公开**（申请人还没有账号） | `201 + {id}` | `1004` 正在审核的申请重复 / `1003` 参数 |
+| `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` 状态值不正确 |
 | `POST /operator/merchant-applications/{id}/approve` | operator + `merchant_application.review` | `data:{merchant_id}` | `1006` 已处理 / `1004` 跨表重名 |
 | `POST /operator/merchant-applications/{id}/reject` | operator + `merchant_application.review` | `data:null` | `1003` 原因为空 / `1006` 已处理 |
-| `POST /merchant/auth/setup-password` | **公开**（token 是凭据） | `200 + code:0` | `1006` 链接失效/已用/已激活；`1003` 密码太短 |
+| `POST /merchant/auth/setup-password` | **公开**（token 是凭据） | `200 + code:0` | `1006` 链接失效/已用/已完成激活；`1003` 密码太短 |
 
 - 列表查询：`?status=pending|approved|rejected&page=1&page_size=20`，空串 = 全部
 - `reviewer_id` 只能由 gateway 从 token 填，请求体里没有这个字段（§9.1）
@@ -483,7 +545,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
 | `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant_application.list` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
-| `POST /operator/merchants/{id}/resend-invite` | operator + `merchant_application.review` | `200 + code:0` | `1006` 已激活/冻结/不存在；`5000` 邮件失败 |
+| `POST /operator/merchants/{id}/resend-invite` | operator + `merchant_application.review` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
 
 - 列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
 - 重发：`setup_version + 1` → 旧链接全部失效 → 发新邮件；这次发信是主操作，
@@ -496,6 +558,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 ---
 
 ## 8. proto 契约
+
+> proto 是服务之间的合同；tonic 按合同生成 Rust 代码。合同里字段号才是身份，字段名只是给人看的。
 
 命名用 **`Request` / `Response` 成对**（不用 `Reply`：那是老教程的口语，Google API 设计规范是 `Response` 派）。
 
@@ -779,7 +843,9 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - 校验在 **gateway**（§9 的边界）；前端菜单按权限列表过滤，但服务端必须再拦一次
 - 无权限 → `200 + code 1005`（§6）
 
-### 11.6 媒体存储（2026-12-02 定，待实现）
+### 11.6 媒体存储（2026-12-02 定，2026-12-03 基础设施已落地）
+
+> 把 Garage 想成仓库：图片放进去，数据库只记货架号（key），浏览器用公开地址取图。
 
 - **Garage**（S3 兼容，`dxflrs/garage:v2.5.0`）作对象存储；一个 bucket `media`
   · 前缀：`avatars/{role}/{user_id}/{uuid}.png`、`products/{shop_id}/{uuid}.jpg`
@@ -828,6 +894,8 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 
 ### 12.1 观测：不上 Jaeger 之后靠什么
 
+> `trace_id` 是一次请求的追踪编号；四个进程的日志都带同一个号，出问题就按它 grep。
+
 - `tracing` 结构化日志，字段固定 `trace_id` / `service` / `grpc.method` / `latency_ms`
 - `trace_id` 从 gateway 生成（或从入站 header 取），**写进每个响应的信封**（§5）
 - 跨服务传递：gateway → gRPC metadata `x-trace-id` → 下游 `tracing::Span` 里同名字段
@@ -871,8 +939,8 @@ MEDIA_MAX_UPLOAD_BYTES=5242880
 ```
 
 - **代码里 `env::var("X")` 的 X 必须和这里一字不差**（踩坑 7）
-- **`.env` 是必须存在的文件**，缺了 `cargo run` 直接 `Error: NotPresent`（不是警告，是退出）
-  —— 容器里则靠 compose 的 `environment:` 注入，`dotenvy::dotenv().ok()` 静默跳过
+- **`.env` 是必须存在的文件**，缺了 `cargo run` 会直接退出，并提示「启动失败：缺少环境变量 X」
+  —— 不是警告；容器里则靠 compose 的 `environment:` 注入，`dotenvy::dotenv().ok()` 静默跳过
 - `POSTGRES_URL_MAINTENANCE` 指向 **`runeshop_ops`**，只给 `ensure_database` 用；业务服务不读它
 - `sea-orm-cli` 只认 `DATABASE_URL` → 所有 CLI 命令**必须显式传 `-u`**（踩坑 16）
 - 引导超管读 `BOOTSTRAP_ADMIN_USERNAME/EMAIL/PASSWORD`；`operators` 非空则跳过
@@ -956,7 +1024,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | # | 事项 | 状态 | 倾向 |
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
-| 2 | 对象存储 / 头像（Garage） | **设计已定（12-02），待实现** | 见 §11.6：Garage + `crates/media`；先头像，catalog 直接复用；不做 CDN / 签名 URL |
+| 2 | 对象存储 / 头像（Garage） | **基础设施已落地（12-03），头像接口待接** | 见 §11.6：Garage + `crates/media` 已就绪；下一步三表 `avatar_key` + 上传 / 删除接口；不做 CDN / 签名 URL |
 | 3 | 异步（Redis Streams：`XADD` / `XREADGROUP` / `XACK`，幂等 / 重试 / 死信） | 本期不做 | 旧第 6 项。要看清 ack 语义，不上 apalis |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
@@ -994,7 +1062,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       **未做**：商户设密页面（前端）
       验收：提交 201 / 重复 1004 → 列表带 meta → approve 返 merchant_id → Mailpit 收到邮件
             → 邮件里拿 token（TTL 604800）→ 弱密码 1003（token 未烧）→ 设密成功
-            → 商户登录成功 → token 再用 1006；已激活账号 + 新 token → 1006
+            → 商户登录成功 → token 再用 1006；已完成激活的账号 + 新 token → 1006
 - [x] **3.5 运营端前端（NSH，`~/Projects/operator`）** ✅ 2026-12-02（`d842335`）
       登录 / `/me` / 登出、审核列表（分页 + status 筛选）、详情、通过 / 拒绝、明暗主题
       验收：`nsh check` / `nsh test --target web`；接口走 Caddy 同源代理（§17.1）
@@ -1017,8 +1085,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       验收：登录带 `User-Agent: audit-test/1.0` + `X-Forwarded-For: 10.7.7.7` → SQL 行正确；
             手工建 2025_01 分区后重启 → 被 DROP
 - [ ] **3.10 媒体基础设施 + 头像** ← 当前
-      Garage bucket `media`；`crates/media`（`rust-s3` + `image`）；三表 `avatar_key`
-      `POST/DELETE /xxx/auth/avatar`（原始图片字节，≤5MB）；catalog 复用 `MediaStore`
+      `[x]` Garage bucket `media`；`crates/media`（`rust-s3` + `image`）；上传 / 删除 / 公开 URL
+      `[x]` 头像 PNG 512、商品图 JPEG 1600；非法 / 超大 / 非图片拒绝
+      `[ ]` 三表 `avatar_key`；`POST/DELETE /xxx/auth/avatar`（原始图片字节，≤5MB）
       验收：上传 PNG → key / DB / `public_url` 正确；替换删旧；非法 / 超大拒绝；无 Cookie 1002
 - [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计），
       封面图直接复用 `crates/media`

@@ -5,6 +5,8 @@
 > （sea-orm / axum / 错误处理 / 归一化 / 前端），重写后依然成立。
 > 少数只针对旧结构的条目（如 `store/` 分组规则、`TokenKind`）遇到时以
 > `AGENTS.md` §11「表归属」/ §14「错误分层」为准。
+>
+> 术语（S3 / gRPC / TTL / 分区 / TOCTOU 等）看 `AGENTS.md` 开头的「术语表」。
 
 **本版（2026-11-12 定稿）需要重读的条目**
 
@@ -15,7 +17,7 @@
 | 118（六个 `Checking <crate>`） | crate 清单变了（`common` + 四个服务 + 三个 migration）。判据改成：`cargo check --workspace` 输出里的 `Checking` 数与 `cargo metadata --no-deps` 的 `workspace_members` **一样多** |
 | 105 / 106 / 104（cookie / SSR） | 全部仍然成立，而且现在**更关键** —— 定稿把认证整个押在 httpOnly Cookie 上（§4、§17） |
 | 109（Nuxt 默认 3000 撞端口） | 已经不撞了（后端挪到 8080），但结论照样成立：**任何 dev server 都要显式配端口 + `strictPort`**，否则会静默 +1（踩坑 115） |
-| 112（Garage / MinIO 镜像下架） | 对象存储本期不做（§15），但通用教训留着：**「AI 推荐某个自建服务」这句话本身会过期，动手前 `docker manifest inspect` 确认镜像还在** |
+| 112（Garage / MinIO 镜像下架） | 对象存储已经接回（Garage，见 §11.6），但通用教训留着：**「AI 推荐某个自建服务」这句话本身会过期，动手前 `docker manifest inspect` 确认镜像还在** |
 
 
 ## 环境 / 配置
@@ -394,7 +396,8 @@
     必须显式写 `["runtime-tokio-rustls", "sqlx-postgres"]` —— 踩坑 82 的又一个现场。
 
 122. **⚠️ 缺 `.env` 不是警告，是退出**
-    `env::var` 返回 `VarError::NotPresent`，`?` 让 main 打印 `Error: NotPresent` 并退出。
+    `env::var` 返回 `VarError::NotPresent`；现在启动配置助手会打印
+    「启动失败：缺少环境变量 X」并退出（旧输出是 `Error: NotPresent`）。
     `dotenvy::dotenv().ok()` 只是「有就读，没有就跳过」，**不会创建文件**。
     - 判据：看退出码和最后一行输出，别看到 `Running target/debug/...` 就以为跑成了
     - 容器里没有 `.env` 是正常的，靠 compose 的 `environment:` 注入
