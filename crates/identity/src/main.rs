@@ -5,9 +5,11 @@ mod service;
 mod store;
 
 use common::{config, telemetry::log_init};
+use media::{MediaConfig, MediaStore};
 use sea_orm::Database;
 use std::error::Error;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tonic::transport::Server;
 
@@ -41,6 +43,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
         config::parse_required("IDENTITY_GRPC_ADDR", "地址（例如 127.0.0.1:50051）")?;
 
     let db = Database::connect(&database_url).await?;
+
+    // 媒体库只建客户端，不发网络请求；第一次上传时才连 Garage。
+    let media = Arc::new(MediaStore::new(MediaConfig::from_env()?)?);
 
     // 幂等：operators 非空就跳过；没配 BOOTSTRAP_ADMIN_* 只记 warn
     crate::service::operator::bootstrap_super_admin(&db).await?;
@@ -91,6 +96,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
             login_attempts,
             mailer,
             merchant_app_url,
+            media,
         }))
         .add_service(reflection)
         .serve(grpc_addr)

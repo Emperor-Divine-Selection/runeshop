@@ -63,6 +63,21 @@ pub async fn update_nickname<C: ConnectionTrait>(
     Ok(result.rows_affected > 0)
 }
 
+pub async fn update_avatar_key<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    avatar_key: Option<String>,
+) -> Result<bool, StoreError> {
+    let result = Operators::update_many()
+        .col_expr(Column::AvatarKey, Expr::value(avatar_key))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
+}
+
 pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
     db: &C,
     id: Uuid,

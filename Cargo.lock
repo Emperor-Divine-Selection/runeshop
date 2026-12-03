@@ -1631,6 +1631,7 @@ dependencies = [
  "dotenvy",
  "getrandom 0.4.3",
  "lettre",
+ "media",
  "prost",
  "protoc-bin-vendored",
  "redis",

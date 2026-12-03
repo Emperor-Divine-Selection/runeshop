@@ -1,4 +1,5 @@
 pub mod application;
+pub mod avatar;
 pub mod credential;
 pub mod customer;
 pub mod error;

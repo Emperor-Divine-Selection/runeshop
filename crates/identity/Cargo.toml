@@ -28,3 +28,4 @@ uuid = { workspace = true }
 tonic-prost = "0.14.9"
 chrono = "0.4.45"
 lettre = { version = "0.11.24", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
+media = { version = "0.1.0", path = "../media" }

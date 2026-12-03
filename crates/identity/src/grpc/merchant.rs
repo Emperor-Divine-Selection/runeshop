@@ -2,15 +2,17 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
+use crate::service::avatar;
 use crate::service::merchant::{
     change_password, login, me_merchant, set_password, update_nickname,
 };
 
 use super::{
-    ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, GetMerchantRequest,
-    GetMerchantResponse, IdentityState, LoginMerchantRequest, LoginMerchantResponse,
-    SetMerchantPasswordRequest, SetMerchantPasswordResponse, UpdateMerchantProfileRequest,
-    UpdateMerchantProfileResponse, ok_status, to_business_status, to_transport_status,
+    ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, DeleteAvatarRequest,
+    DeleteAvatarResponse, GetMerchantRequest, GetMerchantResponse, IdentityState,
+    LoginMerchantRequest, LoginMerchantResponse, SetMerchantPasswordRequest,
+    SetMerchantPasswordResponse, UpdateMerchantProfileRequest, UpdateMerchantProfileResponse,
+    UploadAvatarRequest, UploadAvatarResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -91,11 +93,63 @@ pub async fn get_merchant(
             shop_name: profile.shop_name,
             permissions: profile.permissions,
             nickname: profile.nickname.unwrap_or_default(),
+            avatar_url: avatar::avatar_url(grpc.media.as_ref(), profile.avatar_key.as_deref()),
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetMerchantResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn upload_merchant_avatar(
+    grpc: &IdentityState,
+    request: Request<UploadAvatarRequest>,
+) -> Result<Response<UploadAvatarResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
+
+    let result =
+        avatar::upload_merchant_avatar(&grpc.db, grpc.media.as_ref(), id, input.image).await;
+
+    match result {
+        Ok(key) => Ok(Response::new(UploadAvatarResponse {
+            status: Some(ok_status()),
+            avatar_url: grpc.media.public_url(&key),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UploadAvatarResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn delete_merchant_avatar(
+    grpc: &IdentityState,
+    request: Request<DeleteAvatarRequest>,
+) -> Result<Response<DeleteAvatarResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
+
+    let result = avatar::delete_merchant_avatar(&grpc.db, grpc.media.as_ref(), id).await;
+
+    match result {
+        Ok(()) => Ok(Response::new(DeleteAvatarResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(DeleteAvatarResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

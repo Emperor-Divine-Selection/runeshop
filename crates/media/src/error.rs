@@ -16,6 +16,17 @@ pub enum MediaError {
     Storage(String),
 }
 
+impl MediaError {
+    /// 给用户看的文案；技术细节留在 `Display` 里进日志。
+    pub fn user_message(&self) -> String {
+        match self {
+            Self::TooLarge { limit } => format!("图片不能超过 {}", format_mb(limit)),
+            Self::InvalidImage(_) => "图片格式不支持，或者图片内容已经损坏".to_owned(),
+            Self::Config(_) | Self::Storage(_) => "图片保存失败，请稍后再试".to_owned(),
+        }
+    }
+}
+
 fn format_mb(limit: &usize) -> String {
     let megabytes = *limit as f64 / (1024.0 * 1024.0);
     format!("{megabytes:.1} MB")
@@ -31,5 +42,18 @@ mod tests {
             limit: 5 * 1024 * 1024,
         };
         assert_eq!(error.to_string(), "[TooLarge] 图片不能超过 5.0 MB");
+        assert_eq!(error.user_message(), "图片不能超过 5.0 MB");
+    }
+
+    #[test]
+    fn storage_error_hides_detail_from_user() {
+        let error = MediaError::Storage("connection refused".to_owned());
+        assert_eq!(error.user_message(), "图片保存失败，请稍后再试");
+    }
+
+    #[test]
+    fn invalid_image_hides_english_detail() {
+        let error = MediaError::InvalidImage("The image format could not be determined".to_owned());
+        assert_eq!(error.user_message(), "图片格式不支持，或者图片内容已经损坏");
     }
 }

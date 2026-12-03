@@ -2,15 +2,17 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use crate::service::LoginInput;
+use crate::service::avatar;
 use crate::service::customer::{
     RegisterInput, change_password, login, me, register, update_nickname,
 };
 
 use super::{
-    ChangeCustomerPasswordRequest, ChangeCustomerPasswordResponse, GetCustomerRequest,
-    GetCustomerResponse, IdentityState, LoginCustomerRequest, LoginCustomerResponse,
-    RegisterCustomerRequest, RegisterCustomerResponse, UpdateCustomerProfileRequest,
-    UpdateCustomerProfileResponse, ok_status, to_business_status, to_transport_status,
+    ChangeCustomerPasswordRequest, ChangeCustomerPasswordResponse, DeleteAvatarRequest,
+    DeleteAvatarResponse, GetCustomerRequest, GetCustomerResponse, IdentityState,
+    LoginCustomerRequest, LoginCustomerResponse, RegisterCustomerRequest, RegisterCustomerResponse,
+    UpdateCustomerProfileRequest, UpdateCustomerProfileResponse, UploadAvatarRequest,
+    UploadAvatarResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn register_customer(
@@ -99,11 +101,63 @@ pub async fn get_customer(
             username: model.username,
             email: model.email,
             nickname: model.nickname.unwrap_or_default(),
+            avatar_url: avatar::avatar_url(grpc.media.as_ref(), model.avatar_key.as_deref()),
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetCustomerResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn upload_customer_avatar(
+    grpc: &IdentityState,
+    request: Request<UploadAvatarRequest>,
+) -> Result<Response<UploadAvatarResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
+
+    let result =
+        avatar::upload_customer_avatar(&grpc.db, grpc.media.as_ref(), id, input.image).await;
+
+    match result {
+        Ok(key) => Ok(Response::new(UploadAvatarResponse {
+            status: Some(ok_status()),
+            avatar_url: grpc.media.public_url(&key),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UploadAvatarResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn delete_customer_avatar(
+    grpc: &IdentityState,
+    request: Request<DeleteAvatarRequest>,
+) -> Result<Response<DeleteAvatarResponse>, Status> {
+    let input = request.into_inner();
+
+    let id = Uuid::parse_str(&input.user_id)
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
+
+    let result = avatar::delete_customer_avatar(&grpc.db, grpc.media.as_ref(), id).await;
+
+    match result {
+        Ok(()) => Ok(Response::new(DeleteAvatarResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(DeleteAvatarResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

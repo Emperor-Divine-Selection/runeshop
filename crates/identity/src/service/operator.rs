@@ -114,6 +114,7 @@ pub struct OperatorProfile {
     pub username: String,
     pub email: String,
     pub nickname: Option<String>,
+    pub avatar_key: Option<String>,
     pub permissions: Vec<String>,
 }
 
@@ -150,6 +151,7 @@ pub async fn me_operator<C: ConnectionTrait>(
         username: operator.username,
         email: operator.email,
         nickname: operator.nickname,
+        avatar_key: operator.avatar_key,
         permissions,
     })
 }

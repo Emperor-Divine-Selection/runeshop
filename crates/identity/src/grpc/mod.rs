@@ -1,8 +1,10 @@
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use common::code::ApiCode;
 // proto 生成的枚举也叫 Role，这里给领域角色起个别名避免撞名
 use common::role::Role as DomainRole;
+use media::MediaStore;
 use sea_orm::DatabaseConnection;
 use tonic::{Request, Response, Status};
 
@@ -35,6 +37,8 @@ pub struct IdentityState {
     pub mailer: Mailer,
     /// 商户端地址，用来拼设密链接
     pub merchant_app_url: String,
+    /// 图片仓库：头像上传 / 删除 / 拼公开地址
+    pub media: Arc<MediaStore>,
 }
 
 /// 读 gateway 传来的客户端 IP。
@@ -142,6 +146,48 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<UpdateOperatorProfileRequest>,
     ) -> Result<Response<UpdateOperatorProfileResponse>, Status> {
         operator::update_operator_profile(self, request).await
+    }
+
+    async fn upload_customer_avatar(
+        &self,
+        request: Request<UploadAvatarRequest>,
+    ) -> Result<Response<UploadAvatarResponse>, Status> {
+        customer::upload_customer_avatar(self, request).await
+    }
+
+    async fn upload_merchant_avatar(
+        &self,
+        request: Request<UploadAvatarRequest>,
+    ) -> Result<Response<UploadAvatarResponse>, Status> {
+        merchant::upload_merchant_avatar(self, request).await
+    }
+
+    async fn upload_operator_avatar(
+        &self,
+        request: Request<UploadAvatarRequest>,
+    ) -> Result<Response<UploadAvatarResponse>, Status> {
+        operator::upload_operator_avatar(self, request).await
+    }
+
+    async fn delete_customer_avatar(
+        &self,
+        request: Request<DeleteAvatarRequest>,
+    ) -> Result<Response<DeleteAvatarResponse>, Status> {
+        customer::delete_customer_avatar(self, request).await
+    }
+
+    async fn delete_merchant_avatar(
+        &self,
+        request: Request<DeleteAvatarRequest>,
+    ) -> Result<Response<DeleteAvatarResponse>, Status> {
+        merchant::delete_merchant_avatar(self, request).await
+    }
+
+    async fn delete_operator_avatar(
+        &self,
+        request: Request<DeleteAvatarRequest>,
+    ) -> Result<Response<DeleteAvatarResponse>, Status> {
+        operator::delete_operator_avatar(self, request).await
     }
 
     async fn change_customer_password(

@@ -60,6 +60,14 @@ service IdentityService {
   rpc UpdateMerchantProfile(UpdateMerchantProfileRequest) returns (UpdateMerchantProfileResponse);
   rpc UpdateOperatorProfile(UpdateOperatorProfileRequest) returns (UpdateOperatorProfileResponse);
 
+  // 头像：image 是原始图片字节（≤5MB）；user_id 只能由 gateway 从 token 填（§9.1）
+  rpc UploadCustomerAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc UploadMerchantAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc UploadOperatorAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc DeleteCustomerAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse);
+  rpc DeleteMerchantAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse);
+  rpc DeleteOperatorAvatar(DeleteAvatarRequest) returns (DeleteAvatarResponse);
+
   // 改密码：成功会踢掉该账号所有 session
   rpc ChangeCustomerPassword(ChangeCustomerPasswordRequest) returns (ChangeCustomerPasswordResponse);
   rpc ChangeMerchantPassword(ChangeMerchantPasswordRequest) returns (ChangeMerchantPasswordResponse);
@@ -157,6 +165,7 @@ message GetCustomerResponse {
   string username = 3;
   string email = 4;
   string nickname = 5;   // 空串 = 未设置
+  string avatar_url = 6; // 空串 = 未设置头像
 }
 
 message GetMerchantRequest {
@@ -173,6 +182,7 @@ message GetMerchantResponse {
   // 权限码（common::permission::Permission 的字符串形式）
   repeated string permissions = 7;
   string nickname = 8;   // 空串 = 未设置
+  string avatar_url = 9; // 空串 = 未设置头像
 }
 
 message GetOperatorRequest {
@@ -186,6 +196,26 @@ message GetOperatorResponse {
   string email = 4;
   repeated string permissions = 5;
   string nickname = 6;   // 空串 = 未设置
+  string avatar_url = 7; // 空串 = 未设置头像
+}
+
+// 头像上传 / 删除：user_id 只能由 gateway 从 token 填（§9.1）
+message UploadAvatarRequest {
+  string user_id = 1;
+  bytes  image   = 2;
+}
+
+message UploadAvatarResponse {
+  BusinessStatus status     = 1;
+  string         avatar_url = 2; // 空串 = 没有头像
+}
+
+message DeleteAvatarRequest {
+  string user_id = 1;
+}
+
+message DeleteAvatarResponse {
+  BusinessStatus status = 1;
 }
 
 // user_id 只能由 gateway 从 token 填（§9.1）；nickname 空串 = 清空
