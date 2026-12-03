@@ -8,10 +8,10 @@ use common::role::Role;
 
 use crate::{
     grpc::{BusinessStatus, GetMerchantRequest, GetOperatorRequest},
-    transport::error::ApiError,
-    transport::response::Envelope,
     middleware::CurrentUser,
     state::GatewayState,
+    transport::error::ApiError,
+    transport::response::Envelope,
 };
 
 /// 权限中间件：要求当前用户拥有某个权限码（§11.5）。
@@ -30,9 +30,9 @@ pub async fn require_permission(
     let Some(current) = request.extensions().get::<CurrentUser>().cloned() else {
         tracing::error!(
             permission = required,
-            "权限中间件没有看到 CurrentUser，检查 layer 顺序"
+            "权限检查拿不到当前用户（CurrentUser），请检查中间件顺序"
         );
-        return ApiError::internal("权限中间件缺少 CurrentUser").into_response();
+        return ApiError::internal("权限检查拿不到当前用户（CurrentUser）").into_response();
     };
 
     let permissions = match load_permissions(&state, &current).await {
@@ -65,9 +65,10 @@ async fn load_permissions(
                 .into_inner();
 
             let Some(status) = reply.status else {
-                return Err(
-                    ApiError::internal("identity 的 GetOperator 响应缺少 status").into_response(),
-                );
+                return Err(ApiError::internal(
+                    "身份服务（identity）的 GetOperator 返回缺少状态字段（status）",
+                )
+                .into_response());
             };
             if status.code != 0 {
                 return Err(Envelope::<()>::business(status).into_response());
@@ -85,7 +86,8 @@ async fn load_permissions(
                 .into_inner();
 
             let status = reply.status.ok_or_else(|| {
-                ApiError::internal("identity 的 GetMerchant 响应缺少 status").into_response()
+                ApiError::internal("身份服务（identity）的 GetMerchant 返回缺少状态字段（status）")
+                    .into_response()
             })?;
             if status.code != 0 {
                 return Err(Envelope::<()>::business(status).into_response());

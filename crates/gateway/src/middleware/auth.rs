@@ -9,10 +9,10 @@ use common::role::Role;
 
 use crate::{
     grpc::{BusinessStatus, Role as ProtoRole, ValidateSessionRequest},
+    state::GatewayState,
     transport::cookie::session_cookie_name,
     transport::error::ApiError,
     transport::response::Envelope,
-    state::GatewayState,
 };
 
 use super::CurrentUser;
@@ -49,7 +49,8 @@ pub async fn auth_middleware(
     };
 
     let Some(status) = reply.status else {
-        return ApiError::internal("identity 响应缺少 status").into_response();
+        return ApiError::internal("身份服务（identity）返回的数据缺少状态字段（status）")
+            .into_response();
     };
     if status.code != 0 {
         return Envelope::<()>::business(status).into_response();

@@ -1,6 +1,6 @@
 use axum::{
-    Extension, Json,
-    extract::{Path, Query, State},
+    Extension,
+    extract::{Path, State},
     http::{
         HeaderMap,
         header::{SET_COOKIE, USER_AGENT},
@@ -26,6 +26,7 @@ use crate::{
     transport::client_ip::ClientIp,
     transport::cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
     transport::error::ApiError,
+    transport::extract::{ApiJson, ApiQuery},
     transport::response::Envelope,
 };
 
@@ -40,7 +41,7 @@ pub async fn login(
     State(state): State<GatewayState>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Json(body): Json<LoginBody>,
+    ApiJson(body): ApiJson<LoginBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -58,14 +59,18 @@ pub async fn login(
     let reply = client.login_operator(request).await?.into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
     }
 
     if reply.token.is_empty() {
-        return Err(ApiError::internal("identity 返回了空 token"));
+        return Err(ApiError::internal(
+            "身份服务（identity）没有返回登录凭证（token）",
+        ));
     }
 
     let value = build_session_cookie(Role::Operator, reply.token, state.session_ttl_seconds)?;
@@ -94,17 +99,17 @@ pub async fn logout(
                         tracing::warn!(
                             code = status.code,
                             message = %status.message,
-                            "identity 登出返回业务错误"
+                            "身份服务（identity）的登出返回业务错误"
                         );
                     }
-                    None => tracing::warn!("identity 登出响应缺少 status"),
+                    None => tracing::warn!("身份服务（identity）的登出响应缺少状态字段（status）"),
                     Some(_) => {}
                 },
                 Err(status) => {
                     tracing::error!(
                         grpc_code = ?status.code(),
                         message = status.message(),
-                        "调用 identity 登出失败"
+                        "调用身份服务（identity）登出失败"
                     );
                 }
             }
@@ -139,7 +144,9 @@ pub async fn me(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -181,7 +188,7 @@ pub struct ApplicationReply {
 /// 待审列表。`data` 只放申请单，分页进 `meta`（§5）。
 pub async fn list_applications(
     State(state): State<GatewayState>,
-    Query(query): Query<ApplicationListQuery>,
+    ApiQuery(query): ApiQuery<ApplicationListQuery>,
 ) -> Result<Envelope<Vec<ApplicationReply>>, ApiError> {
     let status = match parse_status(query.status.as_deref()) {
         Ok(status) => status,
@@ -200,7 +207,9 @@ pub async fn list_applications(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -240,7 +249,9 @@ pub async fn approve_application(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -261,7 +272,7 @@ pub async fn reject_application(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
     Path(application_id): Path<String>,
-    Json(body): Json<RejectBody>,
+    ApiJson(body): ApiJson<RejectBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -275,7 +286,9 @@ pub async fn reject_application(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -291,7 +304,9 @@ fn parse_status(raw: Option<&str>) -> Result<i32, String> {
         Some("pending") => Ok(ProtoApplicationStatus::Pending as i32),
         Some("approved") => Ok(ProtoApplicationStatus::Approved as i32),
         Some("rejected") => Ok(ProtoApplicationStatus::Rejected as i32),
-        Some(other) => Err(format!("status 不合法：{other}")),
+        Some(other) => Err(format!(
+            "状态值不正确：{other}。只能是 pending（待审核）、approved（已通过）、rejected（已拒绝）"
+        )),
     }
 }
 
@@ -338,7 +353,7 @@ pub struct UpdateProfileReply {
 pub async fn update_profile(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
-    Json(body): Json<UpdateProfileBody>,
+    ApiJson(body): ApiJson<UpdateProfileBody>,
 ) -> Result<Envelope<UpdateProfileReply>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -351,7 +366,9 @@ pub async fn update_profile(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -373,7 +390,7 @@ pub async fn change_password(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
     ClientIp(ip): ClientIp,
-    Json(body): Json<ChangePasswordBody>,
+    ApiJson(body): ApiJson<ChangePasswordBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -387,7 +404,9 @@ pub async fn change_password(
     let reply = client.change_operator_password(request).await?.into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -415,7 +434,7 @@ pub struct UnactivatedMerchantReply {
 /// 已通过审批、还没设密的商户（重发邀请用）。
 pub async fn list_unactivated_merchants(
     State(state): State<GatewayState>,
-    Query(query): Query<MerchantListQuery>,
+    ApiQuery(query): ApiQuery<MerchantListQuery>,
 ) -> Result<Envelope<Vec<UnactivatedMerchantReply>>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -428,7 +447,9 @@ pub async fn list_unactivated_merchants(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -469,7 +490,9 @@ pub async fn resend_invite(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));

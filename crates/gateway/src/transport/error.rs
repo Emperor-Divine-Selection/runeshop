@@ -18,11 +18,27 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// 请求内容本身坏了（JSON 解析失败、查询参数类型不对）。
+    ///
+    /// 具体原因由提取器写日志；响应里只给固定人话。
+    pub fn bad_request(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            message: message.into(),
+        }
+    }
+
     /// 我们自己发现了「不该发生」的情况（比如 identity 响应缺字段）。
+    ///
+    /// 具体原因只写日志；响应里统一是「服务暂时不可用」，
+    /// 不把内部结构（identity、status、字段名）暴露给用户。
     pub fn internal(message: impl Into<String>) -> Self {
+        let detail = message.into();
+        tracing::error!(detail = %detail, "网关内部错误");
+
         Self {
             status: StatusCode::INTERNAL_SERVER_ERROR,
-            message: message.into(),
+            message: "服务暂时不可用".to_owned(),
         }
     }
 }
@@ -35,10 +51,10 @@ impl Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-/// gRPC 传输状态 → HTTP 状态码。
+/// gRPC 传输状态 → HTTP 状态码 + 固定人话。
 ///
-/// 5xx 不转发原始 message（可能含 SQL / 表名 / 地址），只记日志；
-/// 4xx 是调用方的问题，可以把 message 给出去。
+/// 业务失败不会走这里：它们由 identity 放进 `BusinessStatus`，以 `Ok` 响应返回。
+/// 所以这里的 `Status` 只表示传输 / 程序错误，原始 message 只进日志，不返回给用户。
 impl From<Status> for ApiError {
     fn from(value: Status) -> Self {
         let status = match value.code() {
@@ -53,21 +69,35 @@ impl From<Status> for ApiError {
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
+        let message = match value.code() {
+            tonic::Code::InvalidArgument => "请求内容不正确",
+            tonic::Code::Unauthenticated => "请先登录",
+            tonic::Code::PermissionDenied => "没有这个操作的权限",
+            tonic::Code::NotFound => "要找的内容不存在",
+            tonic::Code::AlreadyExists => "内容已存在",
+            tonic::Code::ResourceExhausted => "操作太频繁，请稍后再试",
+            tonic::Code::Unavailable => "服务暂时不可用",
+            tonic::Code::DeadlineExceeded => "服务响应超时，请稍后再试",
+            _ => "服务暂时不可用",
+        };
+
         if status.is_server_error() {
             tracing::error!(
                 grpc_code = ?value.code(),
                 grpc_message = value.message(),
-                "调用 identity 失败"
+                "内部服务调用失败"
             );
-            return Self {
-                status,
-                message: "服务暂时不可用".to_owned(),
-            };
+        } else {
+            tracing::warn!(
+                grpc_code = ?value.code(),
+                grpc_message = value.message(),
+                "内部服务调用被拒绝"
+            );
         }
 
         Self {
             status,
-            message: value.message().to_owned(),
+            message: message.to_owned(),
         }
     }
 }
@@ -113,13 +143,22 @@ mod tests {
         assert!(json["meta"].is_object(), "body: {json}");
     }
 
-    /// 4xx：调用方问题，message 原样返回。
+    /// 4xx：调用方问题，但只给固定人话；原始 message 只进日志。
     #[tokio::test]
-    async fn invalid_argument_maps_to_400() {
+    async fn invalid_argument_maps_to_400_with_plain_message() {
         let err: ApiError = Status::invalid_argument("user_id 不是合法 UUID").into();
 
         assert_eq!(err.status, StatusCode::BAD_REQUEST);
-        assert_eq!(err.message, "user_id 不是合法 UUID");
+        assert_eq!(err.message, "请求内容不正确");
+    }
+
+    /// 我们自己的内部错误：用户只看到通用文案，细节不泄漏。
+    #[test]
+    fn internal_error_hides_detail() {
+        let err = ApiError::internal("identity 响应缺少 status");
+
+        assert_eq!(err.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(err.message, "服务暂时不可用");
     }
 
     /// 超时不能报 500，要让前端 / 监控看到 504。

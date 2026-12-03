@@ -29,7 +29,7 @@ pub fn build_session_cookie(
         .build();
 
     HeaderValue::from_str(&cookie.to_string())
-        .map_err(|_| ApiError::internal("Set-Cookie 头构造失败"))
+        .map_err(|_| ApiError::internal("构造登录 Cookie 失败（Set-Cookie 头）"))
 }
 
 /// 登出时清 Cookie（名字 / Path 必须和写入时一致，否则删不掉）。
@@ -43,5 +43,5 @@ pub fn build_clear_cookie(role: Role) -> Result<HeaderValue, ApiError> {
         .build();
 
     HeaderValue::from_str(&cookie.to_string())
-        .map_err(|_| ApiError::internal("Set-Cookie 头构造失败"))
+        .map_err(|_| ApiError::internal("构造登录 Cookie 失败（Set-Cookie 头）"))
 }

@@ -1,5 +1,5 @@
 use axum::{
-    Extension, Json,
+    Extension,
     extract::State,
     http::{
         HeaderMap,
@@ -20,6 +20,7 @@ use crate::{
     transport::client_ip::ClientIp,
     transport::cookie::{build_clear_cookie, build_session_cookie, session_cookie_name},
     transport::error::ApiError,
+    transport::extract::ApiJson,
     transport::response::Envelope,
 };
 
@@ -39,7 +40,7 @@ pub struct RegisterReply {
 
 pub async fn register(
     State(state): State<GatewayState>,
-    Json(body): Json<RegisterBody>,
+    ApiJson(body): ApiJson<RegisterBody>,
 ) -> Result<Envelope<RegisterReply>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -53,7 +54,9 @@ pub async fn register(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -80,7 +83,7 @@ pub async fn login(
     State(state): State<GatewayState>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Json(body): Json<LoginBody>,
+    ApiJson(body): ApiJson<LoginBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -98,14 +101,18 @@ pub async fn login(
     let reply = client.login_customer(request).await?.into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
     }
 
     if reply.token.is_empty() {
-        return Err(ApiError::internal("identity 返回了空 token"));
+        return Err(ApiError::internal(
+            "身份服务（identity）没有返回登录凭证（token）",
+        ));
     }
 
     let value = build_session_cookie(Role::Customer, reply.token, state.session_ttl_seconds)?;
@@ -134,17 +141,17 @@ pub async fn logout(
                         tracing::warn!(
                             code = status.code,
                             message = %status.message,
-                            "identity 登出返回业务错误"
+                            "身份服务（identity）的登出返回业务错误"
                         );
                     }
-                    None => tracing::warn!("identity 登出响应缺少 status"),
+                    None => tracing::warn!("身份服务（identity）的登出响应缺少状态字段（status）"),
                     Some(_) => {}
                 },
                 Err(status) => {
                     tracing::error!(
                         grpc_code = ?status.code(),
                         message = status.message(),
-                        "调用 identity 登出失败"
+                        "调用身份服务（identity）登出失败"
                     );
                 }
             }
@@ -181,7 +188,9 @@ pub async fn me(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -210,7 +219,7 @@ pub struct UpdateProfileReply {
 pub async fn update_profile(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
-    Json(body): Json<UpdateProfileBody>,
+    ApiJson(body): ApiJson<UpdateProfileBody>,
 ) -> Result<Envelope<UpdateProfileReply>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -223,7 +232,9 @@ pub async fn update_profile(
         .into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
@@ -245,7 +256,7 @@ pub async fn change_password(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
     ClientIp(ip): ClientIp,
-    Json(body): Json<ChangePasswordBody>,
+    ApiJson(body): ApiJson<ChangePasswordBody>,
 ) -> Result<Envelope<()>, ApiError> {
     let mut client = state.identity.clone();
 
@@ -259,7 +270,9 @@ pub async fn change_password(
     let reply = client.change_customer_password(request).await?.into_inner();
 
     let Some(status) = reply.status else {
-        return Err(ApiError::internal("identity 响应缺少 status"));
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
     };
     if status.code != 0 {
         return Ok(Envelope::business(status));
