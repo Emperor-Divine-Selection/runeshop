@@ -90,7 +90,7 @@ pub async fn get_customer(
 
     // user_id 来自 gateway（它已经调过 ValidateSession），不是 token
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     match me(&grpc.db, id).await {
         Ok(model) => Ok(Response::new(GetCustomerResponse {
@@ -117,7 +117,7 @@ pub async fn update_customer_profile(
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     let result = update_nickname(&grpc.db, id, &input.nickname).await;
 
@@ -144,7 +144,7 @@ pub async fn change_customer_password(
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     let result = change_password(
         &grpc.db,

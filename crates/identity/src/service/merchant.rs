@@ -98,7 +98,7 @@ pub async fn login<C: ConnectionTrait>(
     )
     .await
     {
-        tracing::error!(error = %err, user_id = %merchant.id, "记录登录审计失败");
+        tracing::error!(error = %err, user_id = %merchant.id, "记录登录日志失败（login_audits）");
     }
 
     Ok(token)
@@ -126,7 +126,7 @@ pub async fn set_password<C: ConnectionTrait>(
     };
 
     let Some(merchant) = find_by_id(db, merchant_id).await? else {
-        tracing::warn!(%merchant_id, "setup token 指向的商户不存在");
+        tracing::warn!(%merchant_id, "设置密码的链接指向的商户不存在");
         return Err(ServiceError::StateChanged(
             "邀请链接已失效，请联系运营重发".to_owned(),
         ));
@@ -166,7 +166,7 @@ pub async fn me_merchant<C: ConnectionTrait>(
     merchant_id: Uuid,
 ) -> Result<MerchantProfile, ServiceError> {
     let Some(merchant) = find_by_id(db, merchant_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
 
     // 冻结的账号即使还有效的 session，也不该继续拿资料
@@ -219,7 +219,7 @@ pub async fn update_nickname<C: ConnectionTrait>(
     let nickname = validate_nickname(nickname)?;
 
     let Some(merchant) = find_by_id(db, merchant_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
     if merchant.status != MerchantStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
@@ -227,7 +227,7 @@ pub async fn update_nickname<C: ConnectionTrait>(
 
     let updated = update_merchant_nickname(db, merchant_id, nickname.clone()).await?;
     if !updated {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     }
 
     Ok(nickname)
@@ -244,7 +244,7 @@ pub async fn change_password<C: ConnectionTrait>(
     new_password: &str,
 ) -> Result<(), ServiceError> {
     let Some(merchant) = find_by_id(db, merchant_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
 
     attempts
@@ -256,7 +256,9 @@ pub async fn change_password<C: ConnectionTrait>(
     }
 
     let Some(old_password_hash) = merchant.password_hash.clone() else {
-        return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
+        return Err(ServiceError::Unauthorized(
+            "账号还没有设置登录密码，请先通过邀请邮件完成激活".to_owned(),
+        ));
     };
     if password_too_long(old_password) {
         attempts

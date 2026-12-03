@@ -128,7 +128,7 @@ pub async fn login<C: ConnectionTrait>(
     )
     .await
     {
-        tracing::error!(error = %err, user_id = %customer.id, "记录登录审计失败");
+        tracing::error!(error = %err, user_id = %customer.id, "记录登录日志失败（login_audits）");
     }
 
     Ok(token)
@@ -139,8 +139,8 @@ pub async fn login<C: ConnectionTrait>(
 /// `ValidateSession` 拿到 user_id 了，所以这里只认 id，不再解析 token。
 pub async fn me<C: ConnectionTrait>(db: &C, user_id: Uuid) -> Result<Model, ServiceError> {
     find_by_id(db, user_id).await?.ok_or_else(|| {
-        tracing::warn!(reason = "customer_missing", "用户不存在");
-        ServiceError::Unauthorized("用户不存在".to_owned())
+        tracing::warn!(reason = "customer_missing", "账号不存在");
+        ServiceError::Unauthorized("账号不存在".to_owned())
     })
 }
 
@@ -159,7 +159,7 @@ pub async fn update_nickname<C: ConnectionTrait>(
 
     let updated = update_customer_nickname(db, user_id, nickname.clone()).await?;
     if !updated {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     }
 
     Ok(nickname)
@@ -176,7 +176,7 @@ pub async fn change_password<C: ConnectionTrait>(
     new_password: &str,
 ) -> Result<(), ServiceError> {
     let Some(customer) = find_by_id(db, user_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
 
     attempts

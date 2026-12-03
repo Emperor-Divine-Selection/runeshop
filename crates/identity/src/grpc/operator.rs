@@ -54,7 +54,7 @@ pub async fn get_operator(
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     let result = me_operator(&grpc.db, id).await;
 
@@ -84,7 +84,7 @@ pub async fn update_operator_profile(
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     let result = update_nickname(&grpc.db, id, &input.nickname).await;
 
@@ -111,7 +111,7 @@ pub async fn change_operator_password(
     let input = request.into_inner();
 
     let id = Uuid::parse_str(&input.user_id)
-        .map_err(|_| Status::invalid_argument("user_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("用户编号格式不正确（user_id）"))?;
 
     let result = change_password(
         &grpc.db,

@@ -4,18 +4,17 @@ mod model;
 mod service;
 mod store;
 
-use common::telemetry::log_init;
+use common::{config, telemetry::log_init};
 use sea_orm::Database;
 use std::error::Error;
+use std::net::SocketAddr;
 use std::time::Duration;
 use tonic::transport::Server;
 
 use crate::grpc::IdentityState;
 use crate::grpc::identity_service_server::IdentityServiceServer;
 use crate::mailer::{Mailer, SmtpTls};
-use crate::service::credential::login_attempt::{
-    LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore,
-};
+use crate::service::credential::login_attempt::{LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore};
 use crate::service::credential::session::SessionStore;
 use crate::service::credential::setup_token::SetupTokenStore;
 use crate::store::login_audit;
@@ -24,14 +23,22 @@ use crate::store::login_audit;
 const SETUP_TOKEN_TTL_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn main() {
+    if let Err(err) = run().await {
+        eprintln!("启动失败：{err}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn Error>> {
     dotenvy::dotenv().ok();
     log_init("identity");
 
-    let database_url = std::env::var("POSTGRES_URL_IDENTITY")?;
-    let valkey_url = std::env::var("VALKEY_URL")?;
-    let ttl_seconds = std::env::var("SESSION_TTL_SECONDS")?;
-    let grpc_addr = std::env::var("IDENTITY_GRPC_ADDR")?;
+    let database_url = config::required("POSTGRES_URL_IDENTITY")?;
+    let valkey_url = config::required("VALKEY_URL")?;
+    let ttl: u64 = config::parse_required("SESSION_TTL_SECONDS", "整数（单位：秒）")?;
+    let grpc_addr: SocketAddr =
+        config::parse_required("IDENTITY_GRPC_ADDR", "地址（例如 127.0.0.1:50051）")?;
 
     let db = Database::connect(&database_url).await?;
 
@@ -40,7 +47,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // 登录审计分区：启动时补一次，之后每天补一次
     if let Err(err) = login_audit::ensure_partitions(&db).await {
-        tracing::error!(error = %err, "登录审计分区初始化失败");
+        tracing::error!(error = %err, "登录记录表初始化失败（login_audits）");
     }
 
     let audit_db = db.clone();
@@ -51,24 +58,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
         loop {
             interval.tick().await;
             if let Err(err) = login_audit::ensure_partitions(&audit_db).await {
-                tracing::error!(error = %err, "登录审计分区维护失败");
+                tracing::error!(error = %err, "登录记录表每日维护失败（login_audits）");
             }
         }
     });
 
-    let ttl = ttl_seconds.parse::<u64>()?;
     let sessions = SessionStore::connect(&valkey_url, ttl).await?;
     let setup_tokens = SetupTokenStore::connect(&valkey_url, SETUP_TOKEN_TTL_SECONDS).await?;
     let login_attempts =
         LoginAttemptStore::connect(&valkey_url, LOGIN_FAILURE_WINDOW_SECONDS).await?;
 
     // 配置缺失 / 拼错都在启动时失败；这里不会真正连 SMTP
-    let smtp_host = std::env::var("SMTP_HOST")?;
-    let smtp_port: u16 = std::env::var("SMTP_PORT")?.parse()?;
-    let smtp_tls = SmtpTls::parse(&std::env::var("SMTP_TLS")?)?;
-    let mail_from = std::env::var("MAIL_FROM")?;
+    let smtp_host = config::required("SMTP_HOST")?;
+    let smtp_port: u16 = config::parse_required("SMTP_PORT", "端口号（0-65535）")?;
+    let smtp_tls = SmtpTls::parse(&config::required("SMTP_TLS")?)?;
+    let mail_from = config::required("MAIL_FROM")?;
     let mailer = Mailer::new(&smtp_host, smtp_port, &mail_from, smtp_tls)?;
-    let merchant_app_url = std::env::var("MERCHANT_APP_URL")?;
+    let merchant_app_url = config::required("MERCHANT_APP_URL")?;
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
@@ -76,8 +82,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
             "/identity_descriptor.bin"
         )))
         .build_v1()?;
-
-    let addr: std::net::SocketAddr = grpc_addr.parse()?;
 
     Server::builder()
         .add_service(IdentityServiceServer::new(IdentityState {
@@ -89,7 +93,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             merchant_app_url,
         }))
         .add_service(reflection)
-        .serve(addr)
+        .serve(grpc_addr)
         .await?;
 
     Ok(())

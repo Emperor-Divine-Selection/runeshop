@@ -121,7 +121,7 @@ async fn drop_old_partitions<C: ConnectionTrait>(
         if suffix.len() == 7 && suffix < cutoff_suffix.as_str() {
             db.execute_unprepared(&format!("DROP TABLE IF EXISTS \"{name}\""))
                 .await?;
-            tracing::info!(partition = %name, "已删除过期登录审计分区");
+            tracing::info!(partition = %name, "已删除过期的登录记录");
         }
     }
 

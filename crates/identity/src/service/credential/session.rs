@@ -53,23 +53,26 @@ impl SessionStore {
         // 格式：{role}:{user_id}:{version}
         let parts: Vec<&str> = value.split(':').collect();
         if parts.len() != 3 {
-            tracing::warn!(reason = "malformed_session_value", "session value 解析失败");
+            tracing::warn!(
+                reason = "malformed_session_value",
+                "登录凭证格式不对（session value 解析失败）"
+            );
             return Ok(None);
         }
 
         let Some(role) = Role::parse(parts[0]) else {
-            tracing::warn!(reason = "unknown_role", "session value 里的 role 不认识");
+            tracing::warn!(reason = "unknown_role", "登录凭证里的角色不认识（role）");
             return Ok(None);
         };
         let Ok(user_id) = Uuid::parse_str(parts[1]) else {
-            tracing::warn!(reason = "bad_user_id", "session value 里的 user_id 不合法");
+            tracing::warn!(
+                reason = "bad_user_id",
+                "登录凭证里的用户编号不合法（user_id）"
+            );
             return Ok(None);
         };
         let Ok(token_version) = parts[2].parse::<u64>() else {
-            tracing::warn!(
-                reason = "bad_session_version",
-                "session value 里的版本号不合法"
-            );
+            tracing::warn!(reason = "bad_session_version", "登录凭证里的版本号不合法");
             return Ok(None);
         };
 
@@ -81,7 +84,7 @@ impl SessionStore {
                 %user_id,
                 token_version,
                 current_version,
-                "session 版本已过期"
+                "登录凭证已失效（版本对不上）"
             );
             return Ok(None);
         }
@@ -104,7 +107,7 @@ impl SessionStore {
             Err(_) => {
                 tracing::warn!(
                     reason = "bad_session_version",
-                    "session version 不是整数，按 0 处理"
+                    "登录凭证版本不是整数，按 0 处理"
                 );
                 Ok(0)
             }

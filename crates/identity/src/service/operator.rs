@@ -101,7 +101,7 @@ pub async fn login<C: ConnectionTrait>(
     )
     .await
     {
-        tracing::error!(error = %err, user_id = %operator.id, "记录登录审计失败");
+        tracing::error!(error = %err, user_id = %operator.id, "记录登录日志失败（login_audits）");
     }
 
     Ok(token)
@@ -122,7 +122,7 @@ pub async fn me_operator<C: ConnectionTrait>(
     operator_id: Uuid,
 ) -> Result<OperatorProfile, ServiceError> {
     let Some(operator) = find_by_id(db, operator_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
 
     if operator.status != OperatorStatus::Active {
@@ -160,7 +160,7 @@ pub async fn me_operator<C: ConnectionTrait>(
 /// - 没配 `BOOTSTRAP_ADMIN_*` → 记一条 warn 后跳过（不阻断启动）
 pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), ServiceError> {
     if find_any(db).await?.is_some() {
-        tracing::info!("operators 非空，跳过引导超管");
+        tracing::info!("运营账号表里已有数据，跳过创建初始管理员（operators）");
         return Ok(());
     }
 
@@ -169,7 +169,7 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
         env::var(BOOTSTRAP_EMAIL),
         env::var(BOOTSTRAP_PASSWORD),
     ) else {
-        tracing::warn!("未配置 BOOTSTRAP_ADMIN_*，跳过引导超管");
+        tracing::warn!("没有配置初始管理员（BOOTSTRAP_ADMIN_*），跳过创建");
         return Ok(());
     };
 
@@ -181,7 +181,7 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
     validate_password(&password)?;
 
     let Some(role) = operator_role::find_by_permission(db, "super_admin").await? else {
-        tracing::error!("operator_roles 缺少 super_admin");
+        tracing::error!("运营角色表里找不到超级管理员角色（operator_roles / super_admin）");
         return Err(ServiceError::Internal("缺少 super_admin 角色".to_owned()));
     };
 
@@ -202,7 +202,7 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
     tracing::info!(
         operator_id = %operator.id,
         username = %operator.username,
-        "已创建引导超管"
+        "已创建初始超级管理员"
     );
 
     Ok(())
@@ -217,7 +217,7 @@ pub async fn update_nickname<C: ConnectionTrait>(
     let nickname = validate_nickname(nickname)?;
 
     let Some(operator) = find_by_id(db, operator_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
     if operator.status != OperatorStatus::Active {
         return Err(ServiceError::Unauthorized("账号已被停用".to_owned()));
@@ -225,7 +225,7 @@ pub async fn update_nickname<C: ConnectionTrait>(
 
     let updated = update_operator_nickname(db, operator_id, nickname.clone()).await?;
     if !updated {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     }
 
     Ok(nickname)
@@ -242,7 +242,7 @@ pub async fn change_password<C: ConnectionTrait>(
     new_password: &str,
 ) -> Result<(), ServiceError> {
     let Some(operator) = find_by_id(db, operator_id).await? else {
-        return Err(ServiceError::Unauthorized("用户不存在".to_owned()));
+        return Err(ServiceError::Unauthorized("账号不存在".to_owned()));
     };
 
     attempts
@@ -254,7 +254,9 @@ pub async fn change_password<C: ConnectionTrait>(
     }
 
     let Some(old_password_hash) = operator.password_hash.clone() else {
-        return Err(ServiceError::Unauthorized("账号尚未激活".to_owned()));
+        return Err(ServiceError::Unauthorized(
+            "账号还没有设置登录密码，请联系管理员完成激活".to_owned(),
+        ));
     };
     if password_too_long(old_password) {
         attempts

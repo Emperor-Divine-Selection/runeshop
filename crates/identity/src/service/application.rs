@@ -34,21 +34,27 @@ pub async fn submit<C: ConnectionTrait>(db: &C, input: SubmitInput) -> Result<Uu
         .await?
         .is_some()
     {
-        return Err(ServiceError::Conflict("该用户名已有待审申请".to_owned()));
+        return Err(ServiceError::Conflict(
+            "该用户名已有正在审核的申请".to_owned(),
+        ));
     }
 
     if merchant_application::find_pending_by_email(db, &email)
         .await?
         .is_some()
     {
-        return Err(ServiceError::Conflict("该邮箱已有待审申请".to_owned()));
+        return Err(ServiceError::Conflict(
+            "该邮箱已有正在审核的申请".to_owned(),
+        ));
     }
 
     if merchant_application::find_pending_by_shop_name(db, &shop_name)
         .await?
         .is_some()
     {
-        return Err(ServiceError::Conflict("该店铺名已有待审申请".to_owned()));
+        return Err(ServiceError::Conflict(
+            "该店铺名已有正在审核的申请".to_owned(),
+        ));
     }
 
     let model = merchant_application::create(
@@ -114,7 +120,7 @@ pub async fn approve(
         merchant_application::claim_approved(&txn, application_id, reviewer_id).await?
     else {
         return Err(ServiceError::StateChanged(
-            "申请单不存在或已处理".to_owned(),
+            "申请记录不存在，或者已经处理过了".to_owned(),
         ));
     };
 
@@ -173,7 +179,7 @@ pub async fn approve(
     match generate_token() {
         Ok(token) => match setup_tokens.issue(&token, merchant.id).await {
             Ok(()) => {
-                tracing::info!(merchant_id = %merchant.id, "商户未激活，已生成设密 token");
+                tracing::info!(merchant_id = %merchant.id, "商户还没有设置密码，已生成设置密码的链接");
 
                 let link = format!(
                     "{}/setup?token={token}",
@@ -192,13 +198,13 @@ pub async fn approve(
             Err(err) => tracing::error!(
                 merchant_id = %merchant.id,
                 error = %err,
-                "写入设密 token 失败"
+                "保存设置密码的链接失败"
             ),
         },
         Err(err) => tracing::error!(
             merchant_id = %merchant.id,
             error = %err,
-            "生成设密 token 失败"
+            "生成设置密码的链接失败"
         ),
     }
 
@@ -222,7 +228,7 @@ pub async fn reject<C: ConnectionTrait>(
 
     if claimed.is_none() {
         return Err(ServiceError::StateChanged(
-            "申请单不存在或已处理".to_owned(),
+            "申请记录不存在，或者已经处理过了".to_owned(),
         ));
     }
 
@@ -304,7 +310,7 @@ pub async fn resend_invite<C: ConnectionTrait>(
 
     if merchant.password_hash.is_some() {
         return Err(ServiceError::StateChanged(
-            "该商户已激活，无需重发邀请".to_owned(),
+            "这个商户已经完成激活，不需要重发邀请".to_owned(),
         ));
     }
     if merchant.status != MerchantStatus::Active {

@@ -3,8 +3,8 @@ pub mod credential;
 pub mod customer;
 pub mod error;
 pub mod merchant;
-pub mod operator;
 pub mod normalize;
+pub mod operator;
 pub mod validate;
 
 /// 登录输入：三端共用（用户名 + 明文密码）。

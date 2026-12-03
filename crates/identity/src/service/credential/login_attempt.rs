@@ -84,7 +84,7 @@ impl LoginAttemptStore {
         let count = match result {
             Ok(count) => count,
             Err(err) => {
-                tracing::error!(error = %err, "读取 IP 失败账号数失败");
+                tracing::error!(error = %err, "读取这个 IP 上失败过的账号数失败");
                 return Ok(());
             }
         };
@@ -125,7 +125,7 @@ impl LoginAttemptStore {
 
         if let Some(ip) = client_ip {
             if let Err(err) = self.increment_ip(ip, role, username).await {
-                tracing::error!(error = %err, "记录 IP 失败账号数失败");
+                tracing::error!(error = %err, "记录这个 IP 上失败过的账号数失败");
             }
         }
     }

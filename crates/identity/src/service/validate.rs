@@ -106,7 +106,7 @@ pub fn validate_nickname(raw: &str) -> Result<Option<String>, ServiceError> {
 
     if nickname.chars().any(char::is_control) {
         return Err(ServiceError::InvalidParams(
-            "昵称不能包含控制字符".to_owned(),
+            "昵称不能包含看不见的特殊符号".to_owned(),
         ));
     }
 

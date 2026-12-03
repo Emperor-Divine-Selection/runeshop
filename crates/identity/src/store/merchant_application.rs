@@ -19,10 +19,7 @@ pub struct NewApplication {
     pub email: String,
 }
 
-pub async fn create<C: ConnectionTrait>(
-    db: &C,
-    data: NewApplication,
-) -> Result<Model, StoreError> {
+pub async fn create<C: ConnectionTrait>(db: &C, data: NewApplication) -> Result<Model, StoreError> {
     Ok(ActiveModel {
         id: Set(data.id),
         shop_name: Set(data.shop_name),

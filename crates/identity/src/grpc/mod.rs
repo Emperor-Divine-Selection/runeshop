@@ -241,8 +241,8 @@ fn to_business_status(err: &ServiceError) -> Option<BusinessStatus> {
 /// 业务错误绝不走这里 —— 它们由 `to_business_status` 放进响应体。
 fn to_transport_status(err: ServiceError) -> Status {
     // 原始错误只进日志，不发给客户端 —— 可能含 SQL / 表名
-    tracing::error!(error = %err, "identity 技术错误");
-    Status::internal("internal error")
+    tracing::error!(error = %err, "身份服务内部错误（identity）");
+    Status::internal("内部错误")
 }
 
 /// 领域 Role → proto Role 的字段值。

@@ -36,7 +36,7 @@ impl SmtpTls {
             "none" => Ok(Self::None),
             "starttls" => Ok(Self::StartTls),
             other => Err(MailerError::Config(format!(
-                "SMTP_TLS 只支持 none / starttls，收到：{other}"
+                "邮件加密方式配置错误：SMTP_TLS 只能是 none 或 starttls，当前是 {other}"
             ))),
         }
     }

@@ -81,7 +81,7 @@ fn parse_status_filter(value: i32) -> Result<Option<DomainStatus>, Status> {
         Ok(super::ApplicationStatus::Pending) => Ok(Some(DomainStatus::Pending)),
         Ok(super::ApplicationStatus::Approved) => Ok(Some(DomainStatus::Approved)),
         Ok(super::ApplicationStatus::Rejected) => Ok(Some(DomainStatus::Rejected)),
-        Err(_) => Err(Status::invalid_argument("status 不合法")),
+        Err(_) => Err(Status::invalid_argument("状态值不正确")),
     }
 }
 
@@ -116,9 +116,9 @@ pub async fn approve_merchant_application(
     let input = request.into_inner();
 
     let application_id = Uuid::parse_str(&input.application_id)
-        .map_err(|_| Status::invalid_argument("application_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("申请编号格式不正确（application_id）"))?;
     let reviewer_id = Uuid::parse_str(&input.reviewer_id)
-        .map_err(|_| Status::invalid_argument("reviewer_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("审核人编号格式不正确（reviewer_id）"))?;
 
     let result = approve(
         &grpc.db,
@@ -152,9 +152,9 @@ pub async fn reject_merchant_application(
     let input = request.into_inner();
 
     let application_id = Uuid::parse_str(&input.application_id)
-        .map_err(|_| Status::invalid_argument("application_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("申请编号格式不正确（application_id）"))?;
     let reviewer_id = Uuid::parse_str(&input.reviewer_id)
-        .map_err(|_| Status::invalid_argument("reviewer_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("审核人编号格式不正确（reviewer_id）"))?;
 
     let result = reject(&grpc.db, application_id, reviewer_id, input.note).await;
 
@@ -214,7 +214,7 @@ pub async fn resend_merchant_invite(
     let input = request.into_inner();
 
     let merchant_id = Uuid::parse_str(&input.merchant_id)
-        .map_err(|_| Status::invalid_argument("merchant_id 不是合法 UUID"))?;
+        .map_err(|_| Status::invalid_argument("商户编号格式不正确（merchant_id）"))?;
 
     let result = resend_invite(
         &grpc.db,
