@@ -1,5 +1,7 @@
 use axum::{
-    Router, middleware,
+    Router,
+    extract::DefaultBodyLimit,
+    middleware,
     routing::{get, post},
 };
 use common::role::Role;
@@ -7,11 +9,22 @@ use common::role::Role;
 use crate::handler::merchant;
 use crate::middleware::auth::auth_middleware;
 use crate::state::GatewayState;
+use crate::transport::extract::MAX_AVATAR_BYTES;
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
         .route("/merchant/auth/login", post(merchant::login))
         .route("/merchant/auth/logout", post(merchant::logout))
+        .route(
+            "/merchant/auth/avatar",
+            post(merchant::upload_avatar)
+                .delete(merchant::delete_avatar)
+                .layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
         .route(
             "/merchant/auth/password",
             post(merchant::change_password).route_layer(middleware::from_fn_with_state(
