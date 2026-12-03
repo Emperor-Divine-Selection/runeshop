@@ -1,0 +1,29 @@
+# Garage 本地开发配置（单节点）
+# 用法：cp garage.toml.example garage.toml，然后把两个 REPLACE_* 换成本机随机值：
+#   openssl rand -hex 32   # rpc_secret
+#   openssl rand -hex 16   # admin_token
+# garage.toml 已在 .gitignore 里，不能提交（含明文 secret）
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "REPLACE_WITH_RPC_SECRET"
+
+[s3_api]
+api_bind_addr = "[::]:3900"
+s3_region = "garage"
+root_domain = ".s3.garage.localhost"
+
+[s3_web]
+bind_addr = "[::]:3902"
+root_domain = ".localhost"
+index = "index.html"
+
+[admin]
+api_bind_addr = "[::]:3903"
+admin_token = "REPLACE_WITH_ADMIN_TOKEN"
