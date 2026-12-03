@@ -5,12 +5,41 @@
 //! 原文只进日志，响应里给固定人话。
 
 use axum::{
+    body::Bytes,
     extract::{FromRequest, FromRequestParts, Json, Query, Request},
-    http::request::Parts,
+    http::{StatusCode, request::Parts},
 };
 use serde::de::DeserializeOwned;
 
 use crate::transport::error::ApiError;
+
+/// 头像上传的请求体上限（5 MB）。
+pub const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024;
+
+/// 原始请求体（头像上传用）。
+pub struct ApiBytes(pub Bytes);
+
+impl<S> FromRequest<S> for ApiBytes
+where
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Bytes::from_request(req, state).await {
+            Ok(bytes) => Ok(Self(bytes)),
+            Err(rejection) => {
+                tracing::warn!(error = %rejection.body_text(), "读取请求体失败");
+
+                if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                    Err(ApiError::payload_too_large("图片不能超过 5 MB"))
+                } else {
+                    Err(ApiError::bad_request("请求内容不正确"))
+                }
+            }
+        }
+    }
+}
 
 /// JSON 请求体。
 #[derive(Debug)]
@@ -105,5 +134,18 @@ mod tests {
 
         assert_eq!(error.status, StatusCode::BAD_REQUEST);
         assert_eq!(error.message, "查询条件格式不正确");
+    }
+
+    #[tokio::test]
+    async fn api_bytes_reads_request_body() {
+        let request = Request::builder()
+            .body(Body::from("hello"))
+            .expect("构造请求");
+
+        let ApiBytes(bytes) = ApiBytes::from_request(request, &())
+            .await
+            .expect("读取请求体");
+
+        assert_eq!(&bytes[..], b"hello");
     }
 }

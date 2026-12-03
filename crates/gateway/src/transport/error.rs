@@ -18,6 +18,14 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// 请求体太大（头像最多 5MB）。
+    pub fn payload_too_large(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            message: message.into(),
+        }
+    }
+
     /// 请求内容本身坏了（JSON 解析失败、查询参数类型不对）。
     ///
     /// 具体原因由提取器写日志；响应里只给固定人话。
