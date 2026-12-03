@@ -69,7 +69,7 @@
 
 ---
 
-## 0. 当前状态（2026-12-03，先读这段）
+## 0. 当前状态（2026-12-04，先读这段）
 
 **能用了**
 
@@ -78,15 +78,16 @@
 - 账号：nickname、改密码（踢全端）、登录失败计数（账号 5 次 / IP 20 个不同账号 / 15 分钟 → 1007）
 - 登录成功审计：`login_audits` 按月分区，保留 6 个月
 - 媒体基础设施：Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除 / 公开 URL）
+- 三端头像：上传 / 替换 / 删除；`/me` 返回 `avatar_url`
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
-- 头像上传接口（`avatar_key` + 上传 / 删除）；catalog / order
+- catalog / order
 - merchant 前端：设密页 `/setup?token=...`、登录页
 
-**下一步**：§16 3.10 头像上传（Garage + `crates/media` 已就绪）；之后商品写直接复用 `MediaStore`。
+**下一步**：§16 第 4 项商品写；封面图直接复用 `MediaStore`。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -98,6 +99,7 @@
 | 11-13 | 骨架落地；建库改由 migration 二进制负责 |
 | 11-21 ~ 12-02 | customers 八步、三端认证、入驻审核/激活/邮件、登录防护、nickname、改密码、重发邀请 |
 | 12-03 | Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除）；网关错误出口和启动错误改人话 |
+| 12-04 | 三端头像上传 / 删除 + `/me` `avatar_url`；curl 验证顾客 / 商户 / 运营 |
 
 - 旧单体实现存档在 tag `legacy-monolith-20261111`（`5e6132e`）：
   `git fetch origin tag legacy-monolith-20261111 && git switch --detach legacy-monolith-20261111`
@@ -520,6 +522,24 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 并发改密用条件更新：`UPDATE ... WHERE password_hash = 旧哈希`，0 行受影响 → `1006`。
 
+### 头像（2026-12-04 补）
+
+| 接口 | 认证 | body | 成功 | 失败 |
+|---|---|---|---|---|
+| `POST /customer/auth/avatar` | customer | 原始图片字节，≤5 MB | `data:{avatar_url}` | `1002` 未登录 / `1003` 格式或大小 |
+| `POST /merchant/auth/avatar` | merchant | 同上 | 同上 | `1002` 冻结/未登录 / `1003` |
+| `POST /operator/auth/avatar` | operator | 同上 | 同上 | `1002` 停用/未登录 / `1003` |
+| `DELETE /customer/auth/avatar` | customer | 无 | `data:null` | `1002` 未登录 |
+| `DELETE /merchant/auth/avatar` | merchant | 无 | `data:null` | `1002` 冻结/未登录 |
+| `DELETE /operator/auth/avatar` | operator | 无 | `data:null` | `1002` 停用/未登录 |
+
+- 三端 `/me` 都多返回 `avatar_url`；空串 = 未设置
+- 上传是**原始字节**，不是 multipart / JSON；不信任 `Content-Type`，以解码结果为准
+- gateway 限制 5 MB 请求体；media 上传前再检查一次
+- 上传顺序：新图 → 更新 DB → 删旧图；DB 更新失败删新图；旧图删除失败只记日志
+- 删除顺序：先清 DB，再删对象；对象删除失败只记日志
+- `user_id` 只从 token 取，body 里没有这个字段（§9.1）
+
 ### 入驻申请接口（2026-11-28 补）
 
 | 接口 | 认证 | 成功 | 失败 |
@@ -843,7 +863,7 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - 校验在 **gateway**（§9 的边界）；前端菜单按权限列表过滤，但服务端必须再拦一次
 - 无权限 → `200 + code 1005`（§6）
 
-### 11.6 媒体存储（2026-12-02 定，2026-12-03 基础设施已落地）
+### 11.6 媒体存储（2026-12-02 定，2026-12-04 已实现）
 
 > 把 Garage 想成仓库：图片放进去，数据库只记货架号（key），浏览器用公开地址取图。
 
@@ -853,8 +873,9 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - **共享库 `crates/media`**（不是独立服务）：
   · `upload_image(kind, owner, bytes) -> key`：解码 → 缩放 → 重新编码（去 EXIF）
   · 拒绝 SVG / 非图片 / 超过 5MB；`delete(key)`；`public_url(key)`
-  · identity / catalog 都依赖；**不放 `common`**，避免 gateway 也被迫编译 S3 / 图片依赖
+  · identity 已依赖；catalog 后续复用；**不放 `common`**，避免 gateway 也被迫编译 S3 / 图片依赖
 - **DB 只存 key**：三张账号表加 `avatar_key`；出参时用 `MEDIA_PUBLIC_BASE_URL` 拼 `avatar_url`
+- **identity 已接**：三端 `POST/DELETE /xxx/auth/avatar`、`/me` 返回 `avatar_url`（12-04 验证）
 - 换头像顺序：上传新 key → 更新 DB → 删旧对象；DB 更新失败则删新对象
 - catalog 后续用 `products.cover_image_key` + 同一个 `MediaStore`
 
@@ -1024,7 +1045,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | # | 事项 | 状态 | 倾向 |
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
-| 2 | 对象存储 / 头像（Garage） | **基础设施已落地（12-03），头像接口待接** | 见 §11.6：Garage + `crates/media` 已就绪；下一步三表 `avatar_key` + 上传 / 删除接口；不做 CDN / 签名 URL |
+| 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL |
 | 3 | 异步（Redis Streams：`XADD` / `XREADGROUP` / `XACK`，幂等 / 重试 / 死信） | 本期不做 | 旧第 6 项。要看清 ack 语义，不上 apalis |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
@@ -1084,12 +1105,14 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       保留 6 个月：启动 + 每 24h 补建未来分区、DROP 过期分区
       验收：登录带 `User-Agent: audit-test/1.0` + `X-Forwarded-For: 10.7.7.7` → SQL 行正确；
             手工建 2025_01 分区后重启 → 被 DROP
-- [ ] **3.10 媒体基础设施 + 头像** ← 当前
+- [x] **3.10 媒体基础设施 + 头像** ✅ 2026-12-04
       `[x]` Garage bucket `media`；`crates/media`（`rust-s3` + `image`）；上传 / 删除 / 公开 URL
       `[x]` 头像 PNG 512、商品图 JPEG 1600；非法 / 超大 / 非图片拒绝
-      `[ ]` 三表 `avatar_key`；`POST/DELETE /xxx/auth/avatar`（原始图片字节，≤5MB）
-      验收：上传 PNG → key / DB / `public_url` 正确；替换删旧；非法 / 超大拒绝；无 Cookie 1002
-- [ ] **4. 商品写**：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计），
+      `[x]` 三表 `avatar_key`；`POST/DELETE /xxx/auth/avatar`（原始图片字节，≤5MB）
+      `[x]` 三端 `/me` 返回 `avatar_url`
+      验收：顾客上传 / 替换 / 删除；旧图 404；6MB → 413；非图片 → 1003；
+            无 Cookie → 1002；商户上传 / 替换 / 删除；运营上传 / 删除
+- [ ] **4. 商品写** ← 当前：建商品（catalog），`shop_id` 从 metadata 取（操作者 `merchant_id` 一并带上，用于审计），
       封面图直接复用 `crates/media`
 - [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
