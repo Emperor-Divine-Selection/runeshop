@@ -1,0 +1,11 @@
+[package]
+name = "media"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+rust-s3 = { version = "0.39.0", default-features = false, features = ["with-tokio", "tokio-rustls-tls"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
+uuid = { workspace = true }
