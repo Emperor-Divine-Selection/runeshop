@@ -1,4 +1,5 @@
 pub mod code;
+pub mod config;
 pub mod metadata;
 pub mod password;
 pub mod response;
