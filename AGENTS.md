@@ -484,7 +484,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 成功 | 失败 |
 |---|---|---|
-| `POST /merchant/auth/login` | `200 + code:0` + `session_merchant` Cookie | `200 + code 1001`（密码错 / 未激活）、`200 + code 1002`（账号冻结） |
+| `POST /merchant/auth/login` | `200 + code:0` + `session_merchant` Cookie | `200 + code 1001`（密码错 / 未激活）、`200 + code 1002`（账号或店铺冻结） |
 | `GET /merchant/auth/me` | `200 + {id, username, email, role, nickname, shop_id, shop_name, permissions}` | `200 + 1002`（未登录 / 跨端） |
 | `POST /merchant/auth/logout` | `200 + code:0`，清 `session_merchant` | —— |
 
@@ -590,7 +590,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 状态：`active` / `frozen`，空串或缺省 = 全部
 - 分页规则和入驻申请列表一致：`page >= 1`，`page_size` 夹在 1–100
 - `shop.list` / `shop.manage` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
-- 冻结只改 `shops.status`；登录、商品创建还没检查店铺状态（后续补）
+- 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
+- 头像、改密码等纯账号操作暂不检查店铺状态
 
 ### 商品创建（2026-12-04 补）
 
