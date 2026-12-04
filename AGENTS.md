@@ -567,10 +567,13 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
+| `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.list` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
 | `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant_application.list` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
 | `POST /operator/merchants/{id}/resend-invite` | operator + `merchant_application.review` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
 
-- 列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
+- 全部商户列表：`status` 过滤 `active` / `frozen`，空串或缺省 = 全部；`role` 为 `owner` / `staff`
+- `merchant.list` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- 未激活列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
 - 重发：`setup_version + 1` → 旧链接全部失效 → 发新邮件；这次发信是主操作，
   失败返回 5000，不静默成功
 - 权限暂时复用 `merchant_application.*`；以后细分再加 `merchant.invite`
