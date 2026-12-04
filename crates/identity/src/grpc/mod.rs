@@ -1,18 +1,12 @@
 use std::net::IpAddr;
-use std::sync::Arc;
 
 use common::code::ApiCode;
 // proto 生成的枚举也叫 Role，这里给领域角色起个别名避免撞名
 use common::role::Role as DomainRole;
-use media::MediaStore;
-use sea_orm::DatabaseConnection;
 use tonic::{Request, Response, Status};
 
-use crate::mailer::Mailer;
-use crate::service::credential::login_attempt::LoginAttemptStore;
-use crate::service::credential::session::SessionStore;
-use crate::service::credential::setup_token::SetupTokenStore;
 use crate::service::error::ServiceError;
+use crate::state::IdentityState;
 
 mod application;
 mod customer;
@@ -21,25 +15,6 @@ mod operator;
 mod session;
 
 include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
-
-/// identity 的共享状态：gRPC 处理器需要的依赖。
-///
-/// `db` 是 PG 连接池，`sessions` 是 Valkey 连接 —— 两者内部都是 Arc，
-/// clone 只加引用计数，不新建连接。
-pub struct IdentityState {
-    pub db: DatabaseConnection,
-    pub sessions: SessionStore,
-    /// 邀请链接用的一次性 token（`setup:{token}`）
-    pub setup_tokens: SetupTokenStore,
-    /// 登录失败计数（`login:fail:{role}:{username}`）
-    pub login_attempts: LoginAttemptStore,
-    /// 发信器（审批通过后的邀请邮件）
-    pub mailer: Mailer,
-    /// 商户端地址，用来拼设密链接
-    pub merchant_app_url: String,
-    /// 图片仓库：头像上传 / 删除 / 拼公开地址
-    pub media: Arc<MediaStore>,
-}
 
 /// 读 gateway 传来的客户端 IP。
 ///

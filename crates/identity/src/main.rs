@@ -2,6 +2,7 @@ mod grpc;
 mod mailer;
 mod model;
 mod service;
+mod state;
 mod store;
 
 use common::{config, telemetry::log_init};
@@ -13,12 +14,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tonic::transport::Server;
 
-use crate::grpc::IdentityState;
 use crate::grpc::identity_service_server::IdentityServiceServer;
 use crate::mailer::{Mailer, SmtpTls};
 use crate::service::credential::login_attempt::{LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore};
 use crate::service::credential::session::SessionStore;
 use crate::service::credential::setup_token::SetupTokenStore;
+use crate::state::IdentityState;
 use crate::store::login_audit;
 
 /// 邀请链接的有效期（§11.4：7 天）。
