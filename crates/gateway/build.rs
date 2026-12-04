@@ -6,11 +6,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     println!("cargo:rerun-if-changed=../../proto/identity.proto");
+    println!("cargo:rerun-if-changed=../../proto/catalog.proto");
 
     tonic_prost_build::configure()
         .build_server(false)
         .build_client(true)
-        .compile_protos(&["../../proto/identity.proto"], &["../../proto"])?;
+        .compile_protos(
+            &["../../proto/identity.proto", "../../proto/catalog.proto"],
+            &["../../proto"],
+        )?;
 
     Ok(())
 }

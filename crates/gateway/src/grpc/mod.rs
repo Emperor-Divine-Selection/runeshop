@@ -1,4 +1,12 @@
-include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
+pub mod catalog {
+    include!(concat!(env!("OUT_DIR"), "/catalog.v1.rs"));
+}
+
+pub mod identity {
+    include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
+}
+
+pub use identity::*;
 
 use std::net::IpAddr;
 
