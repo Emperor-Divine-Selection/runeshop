@@ -7,6 +7,7 @@ mod m20261204_160100_create_categories;
 mod m20261204_160200_create_brands;
 mod m20261204_160300_create_products;
 mod m20261204_160400_create_product_images;
+mod m20261204_160500_create_spec_groups;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -17,6 +18,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_160200_create_brands::Migration),
             Box::new(m20261204_160300_create_products::Migration),
             Box::new(m20261204_160400_create_product_images::Migration),
+            Box::new(m20261204_160500_create_spec_groups::Migration),
         ]
     }
 }
