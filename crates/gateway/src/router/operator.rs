@@ -10,7 +10,7 @@ use crate::handler::operator;
 use crate::middleware::auth::auth_middleware;
 use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
-use crate::transport::extract::MAX_AVATAR_BYTES;
+use crate::transport::extract::MAX_IMAGE_BYTES;
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
@@ -20,7 +20,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             "/operator/auth/avatar",
             post(operator::upload_avatar)
                 .delete(operator::delete_avatar)
-                .layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES))
+                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
                 .route_layer(middleware::from_fn_with_state(
                     (state.clone(), Role::Operator),
                     auth_middleware,

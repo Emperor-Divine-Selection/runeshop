@@ -6,8 +6,10 @@ mod store;
 
 use std::error::Error;
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use common::{config, telemetry::log_init};
+use media::{MediaConfig, MediaStore};
 use sea_orm::Database;
 use tonic::transport::Server;
 
@@ -31,6 +33,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         config::parse_required("CATALOG_GRPC_ADDR", "地址（例如 127.0.0.1:50052）")?;
 
     let db = Database::connect(&database_url).await?;
+    let media = Arc::new(MediaStore::new(MediaConfig::from_env()?)?);
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
@@ -40,7 +43,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .build_v1()?;
 
     Server::builder()
-        .add_service(CatalogServiceServer::new(CatalogState { db }))
+        .add_service(CatalogServiceServer::new(CatalogState { db, media }))
         .add_service(reflection)
         .serve(grpc_addr)
         .await?;

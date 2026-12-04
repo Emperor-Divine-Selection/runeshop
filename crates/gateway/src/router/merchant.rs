@@ -10,7 +10,7 @@ use crate::handler::merchant;
 use crate::middleware::auth::auth_middleware;
 use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
-use crate::transport::extract::MAX_AVATAR_BYTES;
+use crate::transport::extract::MAX_IMAGE_BYTES;
 
 const PRODUCT_MANAGE: &str = "product.manage";
 
@@ -31,10 +31,23 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 )),
         )
         .route(
+            "/merchant/products/cover",
+            post(merchant::upload_product_cover)
+                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)
-                .layer(DefaultBodyLimit::max(MAX_AVATAR_BYTES))
+                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
                 .route_layer(middleware::from_fn_with_state(
                     (state.clone(), Role::Merchant),
                     auth_middleware,

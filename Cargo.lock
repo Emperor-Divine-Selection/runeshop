@@ -591,6 +591,7 @@ version = "0.1.0"
 dependencies = [
  "common",
  "dotenvy",
+ "media",
  "prost",
  "protoc-bin-vendored",
  "sea-orm",

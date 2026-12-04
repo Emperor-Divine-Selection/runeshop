@@ -13,6 +13,7 @@ message BusinessStatus {
 service CatalogService {
   // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  rpc UploadProductCover(UploadProductCoverRequest) returns (UploadProductCoverResponse);
 }
 
 message CreateProductRequest {
@@ -31,4 +32,14 @@ message CreateProductResponse {
   string         product_status  = 7; // "off_shelf"
   string         created_at      = 8; // RFC3339 UTC
   string         updated_at      = 9;
+}
+
+message UploadProductCoverRequest {
+  bytes image = 1;
+}
+
+message UploadProductCoverResponse {
+  BusinessStatus status          = 1;
+  string         cover_image_key = 2;
+  string         cover_image_url = 3;
 }

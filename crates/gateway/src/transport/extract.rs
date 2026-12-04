@@ -13,8 +13,8 @@ use serde::de::DeserializeOwned;
 
 use crate::transport::error::ApiError;
 
-/// 头像上传的请求体上限（5 MB）。
-pub const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024;
+/// 图片上传的请求体上限（头像 / 商品封面，5 MB）。
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 
 /// 原始请求体（头像上传用）。
 pub struct ApiBytes(pub Bytes);

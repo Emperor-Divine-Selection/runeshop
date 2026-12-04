@@ -3,12 +3,12 @@ use serde::{Deserialize, Serialize};
 use tonic::metadata::MetadataValue;
 
 use crate::{
-    grpc::catalog::CreateProductRequest,
+    grpc::catalog::{CreateProductRequest, UploadProductCoverRequest},
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
     state::GatewayState,
     transport::error::ApiError,
-    transport::extract::ApiJson,
+    transport::extract::{ApiBytes, ApiJson},
     transport::response::Envelope,
 };
 
@@ -102,5 +102,72 @@ pub async fn create_product(
         status: reply.product_status,
         created_at: reply.created_at,
         updated_at: reply.updated_at,
+    }))
+}
+
+#[derive(Serialize)]
+pub struct ProductCoverReply {
+    pub cover_image_key: String,
+    pub cover_image_url: String,
+}
+
+/// 上传商品封面：先拿 key / url，再把它传给创建商品接口。
+pub async fn upload_product_cover(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ApiBytes(bytes): ApiBytes,
+) -> Result<Envelope<ProductCoverReply>, ApiError> {
+    let mut identity = state.identity.clone();
+
+    let merchant = identity
+        .get_merchant(GetMerchantRequest {
+            user_id: current.id.clone(),
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = merchant.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let mut request = tonic::Request::new(UploadProductCoverRequest {
+        image: bytes.to_vec(),
+    });
+
+    let shop_id = MetadataValue::try_from(merchant.shop_id.as_str())
+        .map_err(|_| ApiError::internal("店铺编号无法写入 gRPC metadata"))?;
+    request
+        .metadata_mut()
+        .insert(common::metadata::SHOP_ID, shop_id);
+
+    let merchant_id = MetadataValue::try_from(current.id.as_str())
+        .map_err(|_| ApiError::internal("商户编号无法写入 gRPC metadata"))?;
+    request
+        .metadata_mut()
+        .insert(common::metadata::MERCHANT_ID, merchant_id);
+
+    let mut catalog = state.catalog.clone();
+    let reply = catalog.upload_product_cover(request).await?.into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "商品服务（catalog）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(BusinessStatus {
+            code: status.code,
+            message: status.message,
+        }));
+    }
+
+    Ok(Envelope::ok(ProductCoverReply {
+        cover_image_key: reply.cover_image_key,
+        cover_image_url: reply.cover_image_url,
     }))
 }

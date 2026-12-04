@@ -2,10 +2,11 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use super::{
-    BusinessStatus, CreateProductRequest, CreateProductResponse,
-    catalog_service_server::CatalogService,
+    BusinessStatus, CreateProductRequest, CreateProductResponse, UploadProductCoverRequest,
+    UploadProductCoverResponse, catalog_service_server::CatalogService,
 };
 use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::service::cover;
 use crate::service::error::ServiceError;
 use crate::service::product::{self, CreateProductInput};
 use crate::state::CatalogState;
@@ -56,6 +57,35 @@ impl CatalogService for CatalogState {
             },
         }
     }
+    async fn upload_product_cover(
+        &self,
+        request: Request<UploadProductCoverRequest>,
+    ) -> Result<Response<UploadProductCoverResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(%shop_id, %merchant_id, "上传商品封面");
+
+        let result = cover::upload_cover(self.media.as_ref(), shop_id, input.image).await;
+
+        match result {
+            Ok((key, url)) => Ok(Response::new(UploadProductCoverResponse {
+                status: Some(ok_status()),
+                cover_image_key: key,
+                cover_image_url: url,
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(UploadProductCoverResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
 }
 
 fn required_metadata_uuid(
@@ -86,7 +116,7 @@ fn to_business_status(err: &ServiceError) -> Option<BusinessStatus> {
             code: err.code() as i32,
             message: err.public_message().to_owned(),
         }),
-        ServiceError::Database(_) => None,
+        ServiceError::Database(_) | ServiceError::Internal(_) => None,
     }
 }
 

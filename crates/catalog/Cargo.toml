@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 common = { path = "../common" }
 dotenvy = "0.15.7"
+media = { version = "0.1.0", path = "../media" }
 prost = "0.14.5"
 sea-orm = { workspace = true }
 thiserror = { workspace = true }

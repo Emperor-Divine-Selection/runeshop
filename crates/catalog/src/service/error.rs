@@ -14,6 +14,9 @@ pub enum ServiceError {
 
     #[error("[Technical] {0}")]
     Database(#[from] DbErr),
+
+    #[error("[Technical] {0}")]
+    Internal(String),
 }
 
 impl ServiceError {
@@ -21,14 +24,14 @@ impl ServiceError {
         match self {
             Self::InvalidParams(_) => ApiCode::InvalidParams,
             Self::Conflict(_) => ApiCode::Conflict,
-            Self::Database(_) => ApiCode::Internal,
+            Self::Database(_) | Self::Internal(_) => ApiCode::Internal,
         }
     }
 
     pub fn public_message(&self) -> &str {
         match self {
             Self::InvalidParams(msg) | Self::Conflict(msg) => msg,
-            Self::Database(_) => "服务暂时不可用",
+            Self::Database(_) | Self::Internal(_) => "服务暂时不可用",
         }
     }
 }
