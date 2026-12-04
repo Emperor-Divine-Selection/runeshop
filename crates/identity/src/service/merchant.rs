@@ -5,7 +5,7 @@ use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
 
-use crate::model::sea_orm_active_enums::MerchantStatus;
+use crate::model::sea_orm_active_enums::{MerchantStatus, ShopStatus};
 use crate::service::LoginInput;
 use crate::service::credential::{
     login_attempt::LoginAttemptStore, session::SessionStore, setup_token::SetupTokenStore,
@@ -82,6 +82,8 @@ pub async fn login<C: ConnectionTrait>(
         return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
     }
 
+    ensure_shop_active(db, merchant.shop_id).await?;
+
     // 成功才清零：失败分支一个都不能清
     attempts.clear(Role::Merchant, &username).await;
 
@@ -149,6 +151,19 @@ pub async fn set_password<C: ConnectionTrait>(
     Ok(())
 }
 
+/// 店铺冻结 = 整店停业；商户登录 / 取资料 / 权限接口都走这里。
+async fn ensure_shop_active<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<(), ServiceError> {
+    let Some(shop) = shop::find_by_id(db, shop_id).await? else {
+        return Err(ServiceError::Internal("商户的店铺不存在".to_owned()));
+    };
+
+    if shop.status != ShopStatus::Active {
+        return Err(ServiceError::Unauthorized("店铺已被冻结".to_owned()));
+    }
+
+    Ok(())
+}
+
 /// 商户资料：账号 + 店铺 + 权限（`/merchant/me` 用这个）。
 #[derive(Debug)]
 pub struct MerchantProfile {
@@ -183,6 +198,10 @@ pub async fn me_merchant<C: ConnectionTrait>(
         );
         return Err(ServiceError::Internal("商户数据不完整".to_owned()));
     };
+
+    if shop.status != ShopStatus::Active {
+        return Err(ServiceError::Unauthorized("店铺已被冻结".to_owned()));
+    }
 
     let Some(role) = merchant_role::find_by_id(db, merchant.role_id).await? else {
         tracing::error!(
