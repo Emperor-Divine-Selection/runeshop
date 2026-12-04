@@ -578,6 +578,17 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
 
+### 店铺管理（2026-12-04 补）
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.list` | `data:[{id,name,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+
+- 状态：`active` / `frozen`，空串或缺省 = 全部
+- 分页规则和入驻申请列表一致：`page >= 1`，`page_size` 夹在 1–100
+- `shop.list` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- 店铺详情、冻结 / 解冻还没做
+
 ### 商品创建（2026-12-04 补）
 
 | 接口 | 认证 | body | 成功 | 失败 |
