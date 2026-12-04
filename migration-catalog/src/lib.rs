@@ -4,6 +4,7 @@ pub struct Migrator;
 
 mod m20261204_160000_create_updated_at_function;
 mod m20261204_160100_create_categories;
+mod m20261204_160200_create_brands;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -11,6 +12,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(m20261204_160000_create_updated_at_function::Migration),
             Box::new(m20261204_160100_create_categories::Migration),
+            Box::new(m20261204_160200_create_brands::Migration),
         ]
     }
 }
