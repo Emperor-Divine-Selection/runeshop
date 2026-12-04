@@ -1,12 +1,14 @@
 use tonic::{Request, Response, Status};
+use uuid::Uuid;
 
 use crate::model::sea_orm_active_enums::ShopStatus as DomainShopStatus;
 use crate::model::shops::Model;
 use crate::service::shop;
 
 use super::{
-    IdentityState, ListShopsRequest, ListShopsResponse, ShopStatus as ProtoShopStatus, ShopSummary,
-    ok_status, to_business_status, to_transport_status,
+    GetShopRequest, GetShopResponse, IdentityState, ListShopsRequest, ListShopsResponse,
+    ShopDetail, ShopStatus as ProtoShopStatus, ShopSummary, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn list_shops(
@@ -28,6 +30,46 @@ pub async fn list_shops(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ListShopsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn get_shop(
+    grpc: &IdentityState,
+    request: Request<GetShopRequest>,
+) -> Result<Response<GetShopResponse>, Status> {
+    let input = request.into_inner();
+
+    let shop_id = Uuid::parse_str(&input.shop_id)
+        .map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))?;
+
+    match shop::get(&grpc.db, shop_id).await {
+        Ok(detail) => Ok(Response::new(GetShopResponse {
+            status: Some(ok_status()),
+            shop: Some(ShopDetail {
+                id: detail.shop.id.to_string(),
+                name: detail.shop.name,
+                status: shop_status_label(detail.shop.status).to_owned(),
+                created_at: detail.shop.created_at.to_rfc3339(),
+                owner_username: detail
+                    .owner
+                    .as_ref()
+                    .map(|owner| owner.username.clone())
+                    .unwrap_or_default(),
+                owner_email: detail
+                    .owner
+                    .as_ref()
+                    .map(|owner| owner.email.clone())
+                    .unwrap_or_default(),
+                merchant_count: detail.merchant_count,
+            }),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetShopResponse {
                 status: Some(status),
                 ..Default::default()
             })),

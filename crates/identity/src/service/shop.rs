@@ -1,9 +1,11 @@
 use sea_orm::ConnectionTrait;
+use uuid::Uuid;
 
+use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::ShopStatus;
 use crate::model::shops::Model;
 use crate::service::error::ServiceError;
-use crate::store::shop;
+use crate::store::{merchant, merchant_role, shop};
 
 #[derive(Debug)]
 pub struct ShopPage {
@@ -31,5 +33,32 @@ pub async fn list<C: ConnectionTrait>(
         total,
         page,
         page_size,
+    })
+}
+
+#[derive(Debug)]
+pub struct ShopDetail {
+    pub shop: Model,
+    pub owner: Option<MerchantModel>,
+    pub merchant_count: u64,
+}
+
+/// 店铺详情：店主账号 + 商户数量。
+pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail, ServiceError> {
+    let shop = shop::find_by_id(db, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))?;
+
+    let Some(owner_role) = merchant_role::find_by_permission(db, "owner").await? else {
+        return Err(ServiceError::Internal("缺少 owner 角色".to_owned()));
+    };
+
+    let owner = merchant::find_by_shop_and_role(db, shop_id, owner_role.id).await?;
+    let merchant_count = merchant::count_by_shop(db, shop_id).await?;
+
+    Ok(ShopDetail {
+        shop,
+        owner,
+        merchant_count,
     })
 }

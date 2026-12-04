@@ -92,6 +92,7 @@ service IdentityService {
 
   // 运营店铺管理
   rpc ListShops(ListShopsRequest) returns (ListShopsResponse);
+  rpc GetShop(GetShopRequest) returns (GetShopResponse);
 
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
@@ -392,6 +393,25 @@ message ListShopsResponse {
   uint64               total     = 3;
   uint32               page      = 4;
   uint32               page_size = 5;
+}
+
+message GetShopRequest {
+  string shop_id = 1;
+}
+
+message ShopDetail {
+  string id              = 1;
+  string name            = 2;
+  string status          = 3; // active / frozen
+  string created_at      = 4; // RFC3339 UTC
+  string owner_username  = 5; // 空串 = 没有店主
+  string owner_email     = 6;
+  uint64 merchant_count  = 7; // 店主 + 店小二
+}
+
+message GetShopResponse {
+  BusinessStatus status = 1;
+  ShopDetail     shop   = 2;
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）

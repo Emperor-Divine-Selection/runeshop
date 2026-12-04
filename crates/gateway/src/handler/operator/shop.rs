@@ -1,9 +1,9 @@
-use axum::extract::State;
+use axum::extract::{Path, State};
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    grpc::{ListShopsRequest, ShopStatus as ProtoShopStatus},
+    grpc::{GetShopRequest, ListShopsRequest, ShopStatus as ProtoShopStatus},
     state::GatewayState,
     transport::error::ApiError,
     transport::extract::ApiQuery,
@@ -86,4 +86,53 @@ fn parse_status(raw: Option<&str>) -> Result<i32, String> {
         Some("frozen") => Ok(ProtoShopStatus::Frozen as i32),
         Some(other) => Err(format!("店铺状态不正确：{other}。只能是 active 或 frozen")),
     }
+}
+
+#[derive(Serialize)]
+pub struct ShopDetailReply {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub created_at: String,
+    pub owner_username: String,
+    pub owner_email: String,
+    pub merchant_count: u64,
+}
+
+/// 店铺详情：店主账号 + 商户数量。
+pub async fn get_shop(
+    State(state): State<GatewayState>,
+    Path(shop_id): Path<String>,
+) -> Result<Envelope<ShopDetailReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .get_shop(GetShopRequest { shop_id })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let Some(shop) = reply.shop else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少店铺（shop）",
+        ));
+    };
+
+    Ok(Envelope::ok(ShopDetailReply {
+        id: shop.id,
+        name: shop.name,
+        status: shop.status,
+        created_at: shop.created_at,
+        owner_username: shop.owner_username,
+        owner_email: shop.owner_email,
+        merchant_count: shop.merchant_count,
+    }))
 }

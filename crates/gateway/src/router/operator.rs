@@ -95,6 +95,10 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             "/operator/shops",
             guarded(get(operator::list_shops), &state, "shop.list"),
         )
+        .route(
+            "/operator/shops/{id}",
+            guarded(get(operator::get_shop), &state, "shop.list"),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

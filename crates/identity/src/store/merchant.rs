@@ -41,6 +41,27 @@ pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<M
     Ok(Merchants::find_by_id(id).one(db).await?)
 }
 
+/// 店铺里指定角色的账号；店主查询用。
+pub async fn find_by_shop_and_role<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    role_id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Merchants::find()
+        .filter(Column::ShopId.eq(shop_id))
+        .filter(Column::RoleId.eq(role_id))
+        .one(db)
+        .await?)
+}
+
+/// 店铺下的账号数（店主 + 店小二）。
+pub async fn count_by_shop<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<u64, StoreError> {
+    Ok(Merchants::find()
+        .filter(Column::ShopId.eq(shop_id))
+        .count(db)
+        .await?)
+}
+
 /// `merchants.username` 是全局唯一，所以 `.one()` 是安全的。
 pub async fn find_by_username<C: ConnectionTrait>(
     db: &C,

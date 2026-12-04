@@ -208,6 +208,13 @@ impl identity_service_server::IdentityService for IdentityState {
         shop::list_shops(self, request).await
     }
 
+    async fn get_shop(
+        &self,
+        request: Request<GetShopRequest>,
+    ) -> Result<Response<GetShopResponse>, Status> {
+        shop::get_shop(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,
