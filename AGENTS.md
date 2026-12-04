@@ -548,6 +548,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `POST /merchant/applications` | **公开**（申请人还没有账号） | `201 + {id}` | `1004` 正在审核的申请重复 / `1003` 参数 |
 | `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` 状态值不正确 |
+| `GET /operator/merchant-applications/{id}` | operator + `merchant_application.list` | `data:{申请单}`（字段同列表） | `1005` 无权限 / `1006` 申请不存在 |
 | `POST /operator/merchant-applications/{id}/approve` | operator + `merchant_application.review` | `data:{merchant_id}` | `1006` 已处理 / `1004` 跨表重名 |
 | `POST /operator/merchant-applications/{id}/reject` | operator + `merchant_application.review` | `data:null` | `1003` 原因为空 / `1006` 已处理 |
 | `POST /merchant/auth/setup-password` | **公开**（token 是凭据） | `200 + code:0` | `1006` 链接失效/已用/已完成激活；`1003` 密码太短 |
