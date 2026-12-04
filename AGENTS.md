@@ -79,16 +79,17 @@
 - 登录成功审计：`login_audits` 按月分区，保留 6 个月
 - 媒体基础设施：Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除 / 公开 URL）
 - 三端头像：上传 / 替换 / 删除；`/me` 返回 `avatar_url`
-- catalog 商品创建：`POST /merchant/products`（owner 已验证，无封面）
+- catalog 商品创建：`POST /merchant/products`（owner 已验证）
+- catalog 商品封面：`POST /merchant/products/cover`
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
-- catalog 商品读 / 商品封面上传；order
+- catalog 商品读；order
 - merchant 前端：设密页 `/setup?token=...`、登录页
 
-**下一步**：§16 第 4 项收尾（商品封面）或第 5 项商品读。
+**下一步**：§16 第 5 项商品读。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -102,6 +103,7 @@
 | 12-03 | Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除）；网关错误出口和启动错误改人话 |
 | 12-04 | 三端头像上传 / 删除 + `/me` `avatar_url`；curl 验证顾客 / 商户 / 运营 |
 | 12-04 | catalog：`products` 表 + `CreateProduct` gRPC + `POST /merchant/products`（owner 验证） |
+| 12-04 | 商品封面上传：`POST /merchant/products/cover` + 创建商品带 `cover_image_key` |
 
 - 旧单体实现存档在 tag `legacy-monolith-20261111`（`5e6132e`）：
   `git fetch origin tag legacy-monolith-20261111 && git switch --detach legacy-monolith-20261111`
@@ -600,12 +602,15 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
+| `POST /merchant/products/cover` | merchant + `product.manage` | 原始图片字节，≤5 MB | `data:{cover_image_key,cover_image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
 | `POST /merchant/products` | merchant + `product.manage` | `{name, description?, cover_image_key?}` | `data:{id,shop_id,name,description,cover_image_key,status,created_at,updated_at}` | `1002` 未登录/冻结 / `1003` 空名或格式 / `1004` 同店重名 / `1005` 无权限 / `5000` |
 
+- 封面先上传拿 `cover_image_key`，再传给创建商品接口
 - `shop_id` 由 gateway 调 identity `GetMerchant` 得到；`merchant_id` 来自 token；两者走 gRPC metadata，不放在请求体
 - owner 的权限是 `["*"]`，现在可用；staff 目前没有 `product.manage`，会 `1005`
-- 商品默认 `off_shelf`；规格 / 价格 / 封面上传还没做
+- 商品默认 `off_shelf`；规格 / 价格还没做
 - 同店同名由应用层先查 + 数据库唯一约束兜底；并发撞唯一约束目前返回 `5000`，待映射成 `1004`
+- 封面暂不支持删除 / 替换；创建商品失败时可能留下孤儿对象
 
 ---
 
@@ -909,7 +914,7 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - **DB 只存 key**：三张账号表加 `avatar_key`；出参时用 `MEDIA_PUBLIC_BASE_URL` 拼 `avatar_url`
 - **identity 已接**：三端 `POST/DELETE /xxx/auth/avatar`、`/me` 返回 `avatar_url`（12-04 验证）
 - 换头像顺序：上传新 key → 更新 DB → 删旧对象；DB 更新失败则删新对象
-- catalog 已用 `products.cover_image_key`；商品封面 HTTP 上传还没做
+- catalog 已接：商品封面上传 + 创建商品带 `cover_image_key`
 
 ---
 
@@ -1147,14 +1152,14 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `[x]` 三端 `/me` 返回 `avatar_url`
       验收：顾客上传 / 替换 / 删除；旧图 404；6MB → 413；非图片 → 1003；
             无 Cookie → 1002；商户上传 / 替换 / 删除；运营上传 / 删除
-- [ ] **4. 商品写** ← 当前
+- [x] **4. 商品写** ✅ 2026-12-04
       `[x]` `catalog_db.products` + entity / store / service
       `[x]` `catalog.v1.CatalogService.CreateProduct` + gRPC :50052 + reflection
       `[x]` gateway `POST /merchant/products` + `product.manage`；owner 已验证
-      `[ ]` 商品封面上传（`cover_image_key` 目前只能为空）
-      `[ ]` staff 的 `1005` 验证（等员工邀请 / 权限分配）
-      验收：owner 建商品成功；重名 1004；空名 1003；无 Cookie 1002
-- [ ] **5. 商品读**：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
+      `[x]` 商品封面：`POST /merchant/products/cover` + 创建商品带 key
+      `[ ]` staff 的 `1005` 验证（属于后续员工邀请 / 权限分配）
+      验收：owner 建商品成功；重名 1004；空名 1003；无 Cookie 1002；封面 URL 200
+- [ ] **5. 商品读** ← 当前：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
