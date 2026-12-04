@@ -584,11 +584,13 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.list` | `data:[{id,name,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
 | `GET /operator/shops/{id}` | operator + `shop.list` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `POST /operator/shops/{id}/freeze` | operator + `shop.manage` | `data:{status:"frozen"}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `POST /operator/shops/{id}/unfreeze` | operator + `shop.manage` | `data:{status:"active"}` | `1005` 无权限 / `1006` 店铺不存在 |
 
 - 状态：`active` / `frozen`，空串或缺省 = 全部
 - 分页规则和入驻申请列表一致：`page >= 1`，`page_size` 夹在 1–100
-- `shop.list` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
-- 冻结 / 解冻还没做
+- `shop.list` / `shop.manage` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- 冻结只改 `shops.status`；登录、商品创建还没检查店铺状态（后续补）
 
 ### 商品创建（2026-12-04 补）
 
