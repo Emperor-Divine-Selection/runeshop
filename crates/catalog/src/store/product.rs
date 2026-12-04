@@ -1,8 +1,9 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ConnectionTrait};
+use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
-use crate::model::products::{ActiveModel, Model};
+use crate::model::prelude::Products;
+use crate::model::products::{ActiveModel, Column, Model};
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::store::error::StoreError;
 
@@ -29,4 +30,17 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewProduct) -> Result<Mode
     }
     .insert(db)
     .await?)
+}
+
+/// 同一个店铺里按名字查商品，用来给用户友好提示。
+pub async fn find_by_shop_and_name<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    name: &str,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Products::find()
+        .filter(Column::ShopId.eq(shop_id))
+        .filter(Column::Name.eq(name))
+        .one(db)
+        .await?)
 }

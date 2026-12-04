@@ -1,0 +1,42 @@
+use common::code::ApiCode;
+use sea_orm::DbErr;
+use thiserror::Error;
+
+use crate::store::error::StoreError;
+
+#[derive(Debug, Error)]
+pub enum ServiceError {
+    #[error("[InvalidParams] {0}")]
+    InvalidParams(String),
+
+    #[error("[Conflict] {0}")]
+    Conflict(String),
+
+    #[error("[Technical] {0}")]
+    Database(#[from] DbErr),
+}
+
+impl ServiceError {
+    pub fn code(&self) -> ApiCode {
+        match self {
+            Self::InvalidParams(_) => ApiCode::InvalidParams,
+            Self::Conflict(_) => ApiCode::Conflict,
+            Self::Database(_) => ApiCode::Internal,
+        }
+    }
+
+    pub fn public_message(&self) -> &str {
+        match self {
+            Self::InvalidParams(msg) | Self::Conflict(msg) => msg,
+            Self::Database(_) => "服务暂时不可用",
+        }
+    }
+}
+
+impl From<StoreError> for ServiceError {
+    fn from(value: StoreError) -> Self {
+        match value {
+            StoreError::Technical(e) => Self::Database(e),
+        }
+    }
+}
