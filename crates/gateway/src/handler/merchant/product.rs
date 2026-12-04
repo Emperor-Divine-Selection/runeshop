@@ -1,0 +1,106 @@
+use axum::{Extension, extract::State};
+use serde::{Deserialize, Serialize};
+use tonic::metadata::MetadataValue;
+
+use crate::{
+    grpc::catalog::CreateProductRequest,
+    grpc::{BusinessStatus, GetMerchantRequest},
+    middleware::CurrentUser,
+    state::GatewayState,
+    transport::error::ApiError,
+    transport::extract::ApiJson,
+    transport::response::Envelope,
+};
+
+#[derive(Deserialize)]
+pub struct CreateProductBody {
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub cover_image_key: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ProductReply {
+    pub id: String,
+    pub shop_id: String,
+    pub name: String,
+    pub description: String,
+    pub cover_image_key: String,
+    pub status: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 创建商品：shop_id 从 identity 查，商品字段写进 catalog。
+///
+/// 权限中间件已经查过一次 GetMerchant；这里为了拿 shop_id 再查一次，
+/// 以后可以把 shop_id 放进 CurrentUser，省掉这一跳。
+pub async fn create_product(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ApiJson(body): ApiJson<CreateProductBody>,
+) -> Result<Envelope<ProductReply>, ApiError> {
+    let mut identity = state.identity.clone();
+
+    let merchant = identity
+        .get_merchant(GetMerchantRequest {
+            user_id: current.id.clone(),
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = merchant.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let mut request = tonic::Request::new(CreateProductRequest {
+        name: body.name,
+        description: body.description.unwrap_or_default(),
+        cover_image_key: body.cover_image_key.unwrap_or_default(),
+    });
+
+    let shop_id = MetadataValue::try_from(merchant.shop_id.as_str())
+        .map_err(|_| ApiError::internal("店铺编号无法写入 gRPC metadata"))?;
+    request
+        .metadata_mut()
+        .insert(common::metadata::SHOP_ID, shop_id);
+
+    let merchant_id = MetadataValue::try_from(current.id.as_str())
+        .map_err(|_| ApiError::internal("商户编号无法写入 gRPC metadata"))?;
+    request
+        .metadata_mut()
+        .insert(common::metadata::MERCHANT_ID, merchant_id);
+
+    let mut catalog = state.catalog.clone();
+    let reply = catalog.create_product(request).await?.into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "商品服务（catalog）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(BusinessStatus {
+            code: status.code,
+            message: status.message,
+        }));
+    }
+
+    Ok(Envelope::ok(ProductReply {
+        id: reply.id,
+        shop_id: reply.shop_id,
+        name: reply.name,
+        description: reply.description,
+        cover_image_key: reply.cover_image_key,
+        status: reply.product_status,
+        created_at: reply.created_at,
+        updated_at: reply.updated_at,
+    }))
+}
