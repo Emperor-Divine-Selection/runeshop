@@ -5,4 +5,5 @@ edition.workspace = true
 
 [dependencies]
 sea-orm = { workspace = true }
+thiserror = { workspace = true }
 uuid = { workspace = true }
