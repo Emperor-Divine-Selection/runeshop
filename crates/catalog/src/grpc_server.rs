@@ -1,0 +1,103 @@
+use tonic::{Request, Response, Status};
+use uuid::Uuid;
+
+use crate::grpc::{
+    BusinessStatus, CreateProductRequest, CreateProductResponse,
+    catalog_service_server::CatalogService,
+};
+use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::service::error::ServiceError;
+use crate::service::product::{self, CreateProductInput};
+use crate::state::CatalogState;
+
+#[tonic::async_trait]
+impl CatalogService for CatalogState {
+    async fn create_product(
+        &self,
+        request: Request<CreateProductRequest>,
+    ) -> Result<Response<CreateProductResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(%shop_id, %merchant_id, "创建商品");
+
+        let result = product::create_product(
+            &self.db,
+            shop_id,
+            CreateProductInput {
+                name: input.name,
+                description: Some(input.description),
+                cover_image_key: Some(input.cover_image_key),
+            },
+        )
+        .await;
+
+        match result {
+            Ok(product) => Ok(Response::new(CreateProductResponse {
+                status: Some(ok_status()),
+                id: product.id.to_string(),
+                shop_id: product.shop_id.to_string(),
+                name: product.name,
+                description: product.description.unwrap_or_default(),
+                cover_image_key: product.cover_image_key.unwrap_or_default(),
+                product_status: product_status_label(product.status).to_owned(),
+                created_at: product.created_at.to_rfc3339(),
+                updated_at: product.updated_at.to_rfc3339(),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(CreateProductResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+}
+
+fn required_metadata_uuid(
+    metadata: &tonic::metadata::MetadataMap,
+    key: &str,
+    label: &str,
+) -> Result<Uuid, Status> {
+    let value = metadata
+        .get(key)
+        .ok_or_else(|| Status::invalid_argument(format!("缺少{label}（{key}）")))?
+        .to_str()
+        .map_err(|_| Status::invalid_argument(format!("{label}格式不正确（{key}）")))?;
+
+    Uuid::parse_str(value)
+        .map_err(|_| Status::invalid_argument(format!("{label}格式不正确（{key}）")))
+}
+
+fn ok_status() -> BusinessStatus {
+    BusinessStatus {
+        code: 0,
+        message: "ok".to_owned(),
+    }
+}
+
+fn to_business_status(err: &ServiceError) -> Option<BusinessStatus> {
+    match err {
+        ServiceError::InvalidParams(_) | ServiceError::Conflict(_) => Some(BusinessStatus {
+            code: err.code() as i32,
+            message: err.public_message().to_owned(),
+        }),
+        ServiceError::Database(_) => None,
+    }
+}
+
+fn to_transport_status(err: ServiceError) -> Status {
+    tracing::error!(error = %err, "catalog 内部错误");
+    Status::internal("内部错误")
+}
+
+fn product_status_label(status: ProductStatus) -> &'static str {
+    match status {
+        ProductStatus::OnSale => "on_sale",
+        ProductStatus::OffShelf => "off_shelf",
+    }
+}

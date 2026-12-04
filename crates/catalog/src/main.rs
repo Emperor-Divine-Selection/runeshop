@@ -1,8 +1,50 @@
 mod grpc;
+mod grpc_server;
 mod model;
 mod service;
+mod state;
 mod store;
 
-fn main() {
-    println!("Hello, world!");
+use std::error::Error;
+use std::net::SocketAddr;
+
+use common::{config, telemetry::log_init};
+use sea_orm::Database;
+use tonic::transport::Server;
+
+use crate::grpc::catalog_service_server::CatalogServiceServer;
+use crate::state::CatalogState;
+
+#[tokio::main]
+async fn main() {
+    if let Err(err) = run().await {
+        eprintln!("启动失败：{err}");
+        std::process::exit(1);
+    }
+}
+
+async fn run() -> Result<(), Box<dyn Error>> {
+    dotenvy::dotenv().ok();
+    log_init("catalog");
+
+    let database_url = config::required("POSTGRES_URL_CATALOG")?;
+    let grpc_addr: SocketAddr =
+        config::parse_required("CATALOG_GRPC_ADDR", "地址（例如 127.0.0.1:50052）")?;
+
+    let db = Database::connect(&database_url).await?;
+
+    let reflection = tonic_reflection::server::Builder::configure()
+        .register_encoded_file_descriptor_set(include_bytes!(concat!(
+            env!("OUT_DIR"),
+            "/catalog_descriptor.bin"
+        )))
+        .build_v1()?;
+
+    Server::builder()
+        .add_service(CatalogServiceServer::new(CatalogState { db }))
+        .add_service(reflection)
+        .serve(grpc_addr)
+        .await?;
+
+    Ok(())
 }
