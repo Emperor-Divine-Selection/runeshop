@@ -1,7 +1,7 @@
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
-use crate::grpc::{
+use super::{
     BusinessStatus, CreateProductRequest, CreateProductResponse,
     catalog_service_server::CatalogService,
 };

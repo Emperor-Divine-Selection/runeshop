@@ -1,5 +1,4 @@
 mod grpc;
-mod grpc_server;
 mod model;
 mod service;
 mod state;
