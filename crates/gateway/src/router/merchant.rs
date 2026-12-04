@@ -8,13 +8,28 @@ use common::role::Role;
 
 use crate::handler::merchant;
 use crate::middleware::auth::auth_middleware;
+use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
 use crate::transport::extract::MAX_AVATAR_BYTES;
+
+const PRODUCT_MANAGE: &str = "product.manage";
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
         .route("/merchant/auth/login", post(merchant::login))
         .route("/merchant/auth/logout", post(merchant::logout))
+        .route(
+            "/merchant/products",
+            post(merchant::create_product)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
         .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
