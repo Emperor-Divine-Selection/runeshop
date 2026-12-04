@@ -1,9 +1,13 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::{Expr, ExprTrait, Func};
-use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder,
+};
 use uuid::Uuid;
 
 use crate::model::prelude::Shops;
+use crate::model::sea_orm_active_enums::ShopStatus;
 use crate::model::shops::{ActiveModel, Column, Model};
 use crate::store::error::StoreError;
 
@@ -36,4 +40,28 @@ pub async fn find_by_name<C: ConnectionTrait>(
         .filter(Func::lower(Expr::col(Column::Name)).eq(name.to_lowercase()))
         .one(db)
         .await?)
+}
+
+/// 分页 + 可选状态筛选。排序带 `id` 做 tiebreaker（踩坑 101）。
+pub async fn list_page<C: ConnectionTrait>(
+    db: &C,
+    status: Option<ShopStatus>,
+    page: u64,
+    page_size: u64,
+) -> Result<(Vec<Model>, u64), StoreError> {
+    let mut query = Shops::find();
+
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+
+    let paginator = query
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .paginate(db, page_size);
+
+    let total = paginator.num_items().await?;
+    let items = paginator.fetch_page(page.saturating_sub(1)).await?;
+
+    Ok((items, total))
 }

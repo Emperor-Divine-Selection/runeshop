@@ -13,6 +13,7 @@ mod customer;
 mod merchant;
 mod operator;
 mod session;
+mod shop;
 
 include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
 
@@ -198,6 +199,13 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<ResendMerchantInviteRequest>,
     ) -> Result<Response<ResendMerchantInviteResponse>, Status> {
         application::resend_merchant_invite(self, request).await
+    }
+
+    async fn list_shops(
+        &self,
+        request: Request<ListShopsRequest>,
+    ) -> Result<Response<ListShopsResponse>, Status> {
+        shop::list_shops(self, request).await
     }
 
     async fn logout(

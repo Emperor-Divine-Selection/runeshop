@@ -2,14 +2,13 @@ use axum::{
     Extension,
     extract::{Path, State},
 };
-use common::code::ApiCode;
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     grpc::{
         ApplicationStatus as ProtoApplicationStatus, ApproveMerchantApplicationRequest,
-        BusinessStatus, GetMerchantApplicationRequest, ListMerchantApplicationsRequest,
+        GetMerchantApplicationRequest, ListMerchantApplicationsRequest,
         MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
     },
     middleware::CurrentUser,
@@ -19,7 +18,7 @@ use crate::{
     transport::response::Envelope,
 };
 
-use super::DEFAULT_PAGE_SIZE;
+use super::{DEFAULT_PAGE_SIZE, invalid_params};
 
 #[derive(Deserialize)]
 pub struct ApplicationListQuery {
@@ -216,12 +215,5 @@ fn to_reply(application: ProtoApplication) -> ApplicationReply {
         review_note: application.review_note,
         created_at: application.created_at,
         reviewed_at: application.reviewed_at,
-    }
-}
-
-fn invalid_params(message: String) -> BusinessStatus {
-    BusinessStatus {
-        code: ApiCode::InvalidParams as i32,
-        message,
     }
 }

@@ -37,6 +37,12 @@ enum ApplicationStatus {
   APPLICATION_STATUS_REJECTED    = 3;
 }
 
+enum ShopStatus {
+  SHOP_STATUS_UNSPECIFIED = 0;
+  SHOP_STATUS_ACTIVE      = 1;
+  SHOP_STATUS_FROZEN      = 2;
+}
+
 service IdentityService {
   // 顾客专用 —— 商户走入驻审核（§11.4），运营由引导超管创建
   rpc RegisterCustomer(RegisterCustomerRequest) returns (RegisterCustomerResponse);
@@ -83,6 +89,9 @@ service IdentityService {
   // 已通过但还没设密的商户（运营重发邀请用）
   rpc ListUnactivatedMerchants(ListUnactivatedMerchantsRequest) returns (ListUnactivatedMerchantsResponse);
   rpc ResendMerchantInvite(ResendMerchantInviteRequest)         returns (ResendMerchantInviteResponse);
+
+  // 运营店铺管理
+  rpc ListShops(ListShopsRequest) returns (ListShopsResponse);
 
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
@@ -362,6 +371,27 @@ message GetMerchantApplicationRequest {
 message GetMerchantApplicationResponse {
   BusinessStatus     status      = 1;
   MerchantApplication application = 2;
+}
+
+message ListShopsRequest {
+  ShopStatus status    = 1; // UNSPECIFIED = 全部
+  uint32     page      = 2;
+  uint32     page_size = 3;
+}
+
+message ShopSummary {
+  string id         = 1;
+  string name       = 2;
+  string status     = 3; // active / frozen
+  string created_at = 4; // RFC3339 UTC
+}
+
+message ListShopsResponse {
+  BusinessStatus       status    = 1;
+  repeated ShopSummary shops     = 2;
+  uint64               total     = 3;
+  uint32               page      = 4;
+  uint32               page_size = 5;
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）

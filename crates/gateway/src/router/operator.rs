@@ -91,6 +91,10 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 "merchant_application.review",
             ),
         )
+        .route(
+            "/operator/shops",
+            guarded(get(operator::list_shops), &state, "shop.list"),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

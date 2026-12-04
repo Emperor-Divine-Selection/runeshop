@@ -4,6 +4,7 @@ mod avatar;
 mod merchant;
 mod password;
 mod profile;
+mod shop;
 
 pub use application::*;
 pub use auth::*;
@@ -11,5 +12,17 @@ pub use avatar::*;
 pub use merchant::*;
 pub use password::*;
 pub use profile::*;
+pub use shop::*;
+
+use common::code::ApiCode;
+
+use crate::grpc::BusinessStatus;
 
 pub(crate) const DEFAULT_PAGE_SIZE: u32 = 20;
+
+pub(crate) fn invalid_params(message: String) -> BusinessStatus {
+    BusinessStatus {
+        code: ApiCode::InvalidParams as i32,
+        message,
+    }
+}

@@ -1,0 +1,89 @@
+use axum::extract::State;
+use common::response::Meta;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    grpc::{ListShopsRequest, ShopStatus as ProtoShopStatus},
+    state::GatewayState,
+    transport::error::ApiError,
+    transport::extract::ApiQuery,
+    transport::response::Envelope,
+};
+
+use super::{DEFAULT_PAGE_SIZE, invalid_params};
+
+#[derive(Deserialize)]
+pub struct ShopListQuery {
+    /// `active` / `frozen`；缺省或空串 = 全部
+    pub status: Option<String>,
+    pub page: Option<u32>,
+    pub page_size: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct ShopReply {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub created_at: String,
+}
+
+/// 运营看全部店铺；分页进 `meta`（§5）。
+pub async fn list_shops(
+    State(state): State<GatewayState>,
+    ApiQuery(query): ApiQuery<ShopListQuery>,
+) -> Result<Envelope<Vec<ShopReply>>, ApiError> {
+    let status = match parse_status(query.status.as_deref()) {
+        Ok(status) => status,
+        Err(message) => return Ok(Envelope::business(invalid_params(message))),
+    };
+
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .list_shops(ListShopsRequest {
+            status,
+            page: query.page.unwrap_or(1),
+            page_size: query.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let meta = Meta {
+        total: Some(reply.total),
+        page: Some(reply.page as u64),
+        page_size: Some(reply.page_size as u64),
+    };
+
+    Ok(Envelope::ok_with_meta(
+        reply
+            .shops
+            .into_iter()
+            .map(|shop| ShopReply {
+                id: shop.id,
+                name: shop.name,
+                status: shop.status,
+                created_at: shop.created_at,
+            })
+            .collect(),
+        meta,
+    ))
+}
+
+fn parse_status(raw: Option<&str>) -> Result<i32, String> {
+    match raw {
+        None | Some("") => Ok(ProtoShopStatus::Unspecified as i32),
+        Some("active") => Ok(ProtoShopStatus::Active as i32),
+        Some("frozen") => Ok(ProtoShopStatus::Frozen as i32),
+        Some(other) => Err(format!("店铺状态不正确：{other}。只能是 active 或 frozen")),
+    }
+}
