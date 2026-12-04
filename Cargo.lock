@@ -590,8 +590,13 @@ name = "catalog"
 version = "0.1.0"
 dependencies = [
  "common",
+ "prost",
+ "protoc-bin-vendored",
  "sea-orm",
  "thiserror",
+ "tonic",
+ "tonic-prost",
+ "tonic-prost-build",
  "uuid",
 ]
 

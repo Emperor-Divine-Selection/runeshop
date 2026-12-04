@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package catalog.v1;
+
+// 响应约定同 identity：
+//   · 业务失败放在 status.code，gRPC 调用本身仍是 Ok
+//   · 传输失败才用 tonic::Status
+message BusinessStatus {
+  int32  code    = 1;
+  string message = 2;
+}
+
+service CatalogService {
+  // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
+  rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+}
+
+message CreateProductRequest {
+  string name            = 1;
+  string description     = 2;
+  string cover_image_key = 3;
+}
+
+message CreateProductResponse {
+  BusinessStatus status          = 1;
+  string         id              = 2;
+  string         shop_id         = 3;
+  string         name            = 4;
+  string         description     = 5;
+  string         cover_image_key = 6;
+  string         product_status  = 7; // "off_shelf"
+  string         created_at      = 8; // RFC3339 UTC
+  string         updated_at      = 9;
+}
