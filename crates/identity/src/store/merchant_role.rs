@@ -18,3 +18,18 @@ pub async fn find_by_permission<C: ConnectionTrait>(
         .one(db)
         .await?)
 }
+
+/// 一次查出多个角色，给商户列表拼 role 字符串用。
+pub async fn find_by_ids<C: ConnectionTrait>(
+    db: &C,
+    ids: &[Uuid],
+) -> Result<Vec<Model>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(MerchantRoles::find()
+        .filter(Column::Id.is_in(ids.iter().copied()))
+        .all(db)
+        .await?)
+}

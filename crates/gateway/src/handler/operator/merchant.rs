@@ -3,19 +3,106 @@ use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    grpc::{ListUnactivatedMerchantsRequest, ResendMerchantInviteRequest},
+    grpc::{
+        ListMerchantsRequest, ListUnactivatedMerchantsRequest,
+        MerchantStatus as ProtoMerchantStatus, ResendMerchantInviteRequest,
+    },
     state::GatewayState,
     transport::error::ApiError,
     transport::extract::ApiQuery,
     transport::response::Envelope,
 };
 
-use super::DEFAULT_PAGE_SIZE;
+use super::{DEFAULT_PAGE_SIZE, invalid_params};
 
 #[derive(Deserialize)]
 pub struct MerchantListQuery {
     pub page: Option<u32>,
     pub page_size: Option<u32>,
+}
+
+#[derive(Deserialize)]
+pub struct AllMerchantListQuery {
+    /// `active` / `frozen`；缺省或空串 = 全部
+    pub status: Option<String>,
+    pub page: Option<u32>,
+    pub page_size: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct MerchantListReply {
+    pub id: String,
+    pub username: String,
+    pub email: String,
+    pub shop_id: String,
+    pub shop_name: String,
+    pub role: String,
+    pub status: String,
+    pub created_at: String,
+}
+
+/// 运营看全部商户账号。
+pub async fn list_merchants(
+    State(state): State<GatewayState>,
+    ApiQuery(query): ApiQuery<AllMerchantListQuery>,
+) -> Result<Envelope<Vec<MerchantListReply>>, ApiError> {
+    let status = match parse_status(query.status.as_deref()) {
+        Ok(status) => status,
+        Err(message) => return Ok(Envelope::business(invalid_params(message))),
+    };
+
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .list_merchants(ListMerchantsRequest {
+            status,
+            page: query.page.unwrap_or(1),
+            page_size: query.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
+        })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let meta = Meta {
+        total: Some(reply.total),
+        page: Some(reply.page as u64),
+        page_size: Some(reply.page_size as u64),
+    };
+
+    Ok(Envelope::ok_with_meta(
+        reply
+            .merchants
+            .into_iter()
+            .map(|merchant| MerchantListReply {
+                id: merchant.id,
+                username: merchant.username,
+                email: merchant.email,
+                shop_id: merchant.shop_id,
+                shop_name: merchant.shop_name,
+                role: merchant.role,
+                status: merchant.status,
+                created_at: merchant.created_at,
+            })
+            .collect(),
+        meta,
+    ))
+}
+
+fn parse_status(raw: Option<&str>) -> Result<i32, String> {
+    match raw {
+        None | Some("") => Ok(ProtoMerchantStatus::Unspecified as i32),
+        Some("active") => Ok(ProtoMerchantStatus::Active as i32),
+        Some("frozen") => Ok(ProtoMerchantStatus::Frozen as i32),
+        Some(other) => Err(format!("商户状态不正确：{other}。只能是 active 或 frozen")),
+    }
 }
 
 #[derive(Serialize)]

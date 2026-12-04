@@ -208,6 +208,13 @@ impl identity_service_server::IdentityService for IdentityState {
         shop::list_shops(self, request).await
     }
 
+    async fn list_merchants(
+        &self,
+        request: Request<ListMerchantsRequest>,
+    ) -> Result<Response<ListMerchantsResponse>, Status> {
+        merchant::list_merchants(self, request).await
+    }
+
     async fn get_shop(
         &self,
         request: Request<GetShopRequest>,

@@ -43,6 +43,12 @@ enum ShopStatus {
   SHOP_STATUS_FROZEN      = 2;
 }
 
+enum MerchantStatus {
+  MERCHANT_STATUS_UNSPECIFIED = 0;
+  MERCHANT_STATUS_ACTIVE      = 1;
+  MERCHANT_STATUS_FROZEN      = 2;
+}
+
 service IdentityService {
   // 顾客专用 —— 商户走入驻审核（§11.4），运营由引导超管创建
   rpc RegisterCustomer(RegisterCustomerRequest) returns (RegisterCustomerResponse);
@@ -95,6 +101,9 @@ service IdentityService {
   rpc GetShop(GetShopRequest) returns (GetShopResponse);
   rpc FreezeShop(FreezeShopRequest) returns (SetShopStatusResponse);
   rpc UnfreezeShop(UnfreezeShopRequest) returns (SetShopStatusResponse);
+
+  // 运营商户账号列表
+  rpc ListMerchants(ListMerchantsRequest) returns (ListMerchantsResponse);
 
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
@@ -427,6 +436,31 @@ message UnfreezeShopRequest {
 message SetShopStatusResponse {
   BusinessStatus status      = 1;
   string         shop_status = 2; // active / frozen
+}
+
+message ListMerchantsRequest {
+  MerchantStatus status    = 1; // UNSPECIFIED = 全部
+  uint32         page      = 2;
+  uint32         page_size = 3;
+}
+
+message MerchantListItem {
+  string id         = 1;
+  string username   = 2;
+  string email      = 3;
+  string shop_id    = 4;
+  string shop_name  = 5;
+  string role       = 6; // owner / staff
+  string status     = 7; // active / frozen
+  string created_at = 8; // RFC3339 UTC
+}
+
+message ListMerchantsResponse {
+  BusinessStatus          status    = 1;
+  repeated MerchantListItem merchants = 2;
+  uint64                  total     = 3;
+  uint32                  page      = 4;
+  uint32                  page_size = 5;
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）

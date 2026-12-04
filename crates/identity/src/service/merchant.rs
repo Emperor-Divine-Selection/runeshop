@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use common::password::{hash_password, verify_password};
@@ -5,6 +6,7 @@ use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
 
+use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::{MerchantStatus, ShopStatus};
 use crate::service::LoginInput;
 use crate::service::credential::{
@@ -16,7 +18,7 @@ use crate::service::normalize::normalize_username;
 use crate::service::validate::{password_too_long, validate_nickname, validate_password};
 use crate::store::login_audit;
 use crate::store::merchant::{
-    find_by_id, find_by_username, set_password_hash_if_null,
+    find_by_id, find_by_username, list_page, set_password_hash_if_null,
     update_nickname as update_merchant_nickname,
     update_password_hash_if_matches as update_merchant_password_hash,
 };
@@ -175,6 +177,58 @@ pub struct MerchantProfile {
     pub shop_id: Uuid,
     pub shop_name: String,
     pub permissions: Vec<String>,
+}
+
+pub struct MerchantListItem {
+    pub merchant: MerchantModel,
+    pub shop_name: String,
+    pub role: String,
+}
+
+pub struct MerchantPage {
+    pub items: Vec<MerchantListItem>,
+    pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+/// 运营看全部商户；`status = None` 表示全部。
+pub async fn list_all<C: ConnectionTrait>(
+    db: &C,
+    status: Option<MerchantStatus>,
+    page: u32,
+    page_size: u32,
+) -> Result<MerchantPage, ServiceError> {
+    let page = page.max(1);
+    let page_size = page_size.clamp(1, 100);
+
+    let (rows, total) = list_page(db, status, page as u64, page_size as u64).await?;
+
+    let role_ids: Vec<Uuid> = rows.iter().map(|(merchant, _)| merchant.role_id).collect();
+    let roles = merchant_role::find_by_ids(db, &role_ids).await?;
+    let role_names: HashMap<Uuid, String> = roles
+        .into_iter()
+        .map(|role| (role.id, role.permission))
+        .collect();
+
+    let items = rows
+        .into_iter()
+        .map(|(merchant, shop)| MerchantListItem {
+            shop_name: shop.map(|shop| shop.name).unwrap_or_default(),
+            role: role_names
+                .get(&merchant.role_id)
+                .cloned()
+                .unwrap_or_default(),
+            merchant,
+        })
+        .collect();
+
+    Ok(MerchantPage {
+        items,
+        total,
+        page,
+        page_size,
+    })
 }
 
 pub async fn me_merchant<C: ConnectionTrait>(

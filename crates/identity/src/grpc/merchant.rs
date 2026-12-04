@@ -1,18 +1,21 @@
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use crate::model::sea_orm_active_enums::MerchantStatus as DomainMerchantStatus;
 use crate::service::LoginInput;
 use crate::service::avatar;
 use crate::service::merchant::{
-    change_password, login, me_merchant, set_password, update_nickname,
+    change_password, list_all, login, me_merchant, set_password, update_nickname,
 };
 
 use super::{
     ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, DeleteAvatarRequest,
     DeleteAvatarResponse, GetMerchantRequest, GetMerchantResponse, IdentityState,
-    LoginMerchantRequest, LoginMerchantResponse, SetMerchantPasswordRequest,
-    SetMerchantPasswordResponse, UpdateMerchantProfileRequest, UpdateMerchantProfileResponse,
-    UploadAvatarRequest, UploadAvatarResponse, ok_status, to_business_status, to_transport_status,
+    ListMerchantsRequest, ListMerchantsResponse, LoginMerchantRequest, LoginMerchantResponse,
+    MerchantListItem as ProtoMerchantListItem, MerchantStatus as ProtoMerchantStatus,
+    SetMerchantPasswordRequest, SetMerchantPasswordResponse, UpdateMerchantProfileRequest,
+    UpdateMerchantProfileResponse, UploadAvatarRequest, UploadAvatarResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -153,6 +156,62 @@ pub async fn delete_merchant_avatar(
             })),
             None => Err(to_transport_status(err)),
         },
+    }
+}
+
+pub async fn list_merchants(
+    grpc: &IdentityState,
+    request: Request<ListMerchantsRequest>,
+) -> Result<Response<ListMerchantsResponse>, Status> {
+    let input = request.into_inner();
+    let status = parse_merchant_status_filter(input.status)?;
+
+    let result = list_all(&grpc.db, status, input.page, input.page_size).await;
+
+    match result {
+        Ok(page) => Ok(Response::new(ListMerchantsResponse {
+            status: Some(ok_status()),
+            merchants: page.items.into_iter().map(to_proto_merchant).collect(),
+            total: page.total,
+            page: page.page,
+            page_size: page.page_size,
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListMerchantsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+fn parse_merchant_status_filter(value: i32) -> Result<Option<DomainMerchantStatus>, Status> {
+    match ProtoMerchantStatus::try_from(value) {
+        Ok(ProtoMerchantStatus::Unspecified) => Ok(None),
+        Ok(ProtoMerchantStatus::Active) => Ok(Some(DomainMerchantStatus::Active)),
+        Ok(ProtoMerchantStatus::Frozen) => Ok(Some(DomainMerchantStatus::Frozen)),
+        Err(_) => Err(Status::invalid_argument("商户状态不正确")),
+    }
+}
+
+fn to_proto_merchant(item: crate::service::merchant::MerchantListItem) -> ProtoMerchantListItem {
+    ProtoMerchantListItem {
+        id: item.merchant.id.to_string(),
+        username: item.merchant.username,
+        email: item.merchant.email,
+        shop_id: item.merchant.shop_id.to_string(),
+        shop_name: item.shop_name,
+        role: item.role,
+        status: merchant_status_label(item.merchant.status).to_owned(),
+        created_at: item.merchant.created_at.to_rfc3339(),
+    }
+}
+
+fn merchant_status_label(status: DomainMerchantStatus) -> &'static str {
+    match status {
+        DomainMerchantStatus::Active => "active",
+        DomainMerchantStatus::Frozen => "frozen",
     }
 }
 

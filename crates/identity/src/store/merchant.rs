@@ -150,6 +150,30 @@ pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
     Ok(result.rows_affected > 0)
 }
 
+/// 运营看全部商户；分页 + 可选状态过滤，带店铺名。
+pub async fn list_page<C: ConnectionTrait>(
+    db: &C,
+    status: Option<MerchantStatus>,
+    page: u64,
+    page_size: u64,
+) -> Result<(Vec<(Model, Option<ShopModel>)>, u64), StoreError> {
+    let mut query = Merchants::find();
+
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+
+    let paginator = query
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .find_also_related(Shops)
+        .paginate(db, page_size);
+
+    let total = paginator.num_items().await?;
+    let items = paginator.fetch_page(page.saturating_sub(1)).await?;
+    Ok((items, total))
+}
+
 /// 已通过审批、但还没设密码的 active 商户。
 pub async fn list_unactivated_page<C: ConnectionTrait>(
     db: &C,
