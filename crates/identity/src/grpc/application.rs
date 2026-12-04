@@ -4,11 +4,12 @@ use uuid::Uuid;
 use crate::model::merchant_applications::Model;
 use crate::model::sea_orm_active_enums::ApplicationStatus as DomainStatus;
 use crate::service::application::{
-    SubmitInput, approve, list, list_unactivated_merchants, reject, resend_invite, submit,
+    SubmitInput, approve, get, list, list_unactivated_merchants, reject, resend_invite, submit,
 };
 
 use super::{
-    ApproveMerchantApplicationRequest, ApproveMerchantApplicationResponse, IdentityState,
+    ApproveMerchantApplicationRequest, ApproveMerchantApplicationResponse,
+    GetMerchantApplicationRequest, GetMerchantApplicationResponse, IdentityState,
     ListMerchantApplicationsRequest, ListMerchantApplicationsResponse,
     ListUnactivatedMerchantsRequest, ListUnactivatedMerchantsResponse, MerchantApplication,
     MerchantSummary, RejectMerchantApplicationRequest, RejectMerchantApplicationResponse,
@@ -66,6 +67,30 @@ pub async fn list_merchant_applications(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ListMerchantApplicationsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn get_merchant_application(
+    grpc: &IdentityState,
+    request: Request<GetMerchantApplicationRequest>,
+) -> Result<Response<GetMerchantApplicationResponse>, Status> {
+    let input = request.into_inner();
+
+    let application_id = Uuid::parse_str(&input.application_id)
+        .map_err(|_| Status::invalid_argument("申请编号格式不正确（application_id）"))?;
+
+    match get(&grpc.db, application_id).await {
+        Ok(model) => Ok(Response::new(GetMerchantApplicationResponse {
+            status: Some(ok_status()),
+            application: Some(to_proto_application(model)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetMerchantApplicationResponse {
                 status: Some(status),
                 ..Default::default()
             })),

@@ -76,6 +76,7 @@ service IdentityService {
   // 商户入驻（§11.4）
   rpc SubmitMerchantApplication(SubmitMerchantApplicationRequest) returns (SubmitMerchantApplicationResponse);
   rpc ListMerchantApplications(ListMerchantApplicationsRequest)   returns (ListMerchantApplicationsResponse);
+  rpc GetMerchantApplication(GetMerchantApplicationRequest)       returns (GetMerchantApplicationResponse);
   rpc ApproveMerchantApplication(ApproveMerchantApplicationRequest) returns (ApproveMerchantApplicationResponse);
   rpc RejectMerchantApplication(RejectMerchantApplicationRequest)   returns (RejectMerchantApplicationResponse);
 
@@ -352,6 +353,15 @@ message ListMerchantApplicationsResponse {
   uint64                      total        = 3;
   uint32                      page         = 4;
   uint32                      page_size    = 5;
+}
+
+message GetMerchantApplicationRequest {
+  string application_id = 1;
+}
+
+message GetMerchantApplicationResponse {
+  BusinessStatus     status      = 1;
+  MerchantApplication application = 2;
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）

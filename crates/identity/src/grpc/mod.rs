@@ -221,6 +221,13 @@ impl identity_service_server::IdentityService for IdentityState {
         application::list_merchant_applications(self, request).await
     }
 
+    async fn get_merchant_application(
+        &self,
+        request: Request<GetMerchantApplicationRequest>,
+    ) -> Result<Response<GetMerchantApplicationResponse>, Status> {
+        application::get_merchant_application(self, request).await
+    }
+
     async fn approve_merchant_application(
         &self,
         request: Request<ApproveMerchantApplicationRequest>,

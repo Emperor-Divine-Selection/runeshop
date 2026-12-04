@@ -81,6 +81,10 @@ pub async fn claim_rejected<C: ConnectionTrait>(
     Ok(rows.into_iter().next())
 }
 
+pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
+    Ok(MerchantApplications::find_by_id(id).one(db).await?)
+}
+
 pub async fn find_pending_by_username<C: ConnectionTrait>(
     db: &C,
     username: &str,

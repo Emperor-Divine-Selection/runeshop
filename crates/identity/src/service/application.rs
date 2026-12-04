@@ -101,6 +101,13 @@ pub async fn list<C: ConnectionTrait>(
     })
 }
 
+/// 运营看单个申请；不存在返回 1006（刷新列表）。
+pub async fn get<C: ConnectionTrait>(db: &C, application_id: Uuid) -> Result<Model, ServiceError> {
+    merchant_application::find_by_id(db, application_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("申请记录不存在".to_owned()))
+}
+
 /// 审批通过：一个事务里抢单 + 建店铺 + 建店主账号。
 ///
 /// 提交后发邀请邮件；邮件失败只记日志，审批仍然成功（§11.4）。

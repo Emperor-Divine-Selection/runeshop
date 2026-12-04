@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     grpc::{
         ApplicationStatus as ProtoApplicationStatus, ApproveMerchantApplicationRequest,
-        BusinessStatus, ListMerchantApplicationsRequest, MerchantApplication as ProtoApplication,
-        RejectMerchantApplicationRequest,
+        BusinessStatus, GetMerchantApplicationRequest, ListMerchantApplicationsRequest,
+        MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
     },
     middleware::CurrentUser,
     state::GatewayState,
@@ -82,6 +82,36 @@ pub async fn list_applications(
         reply.applications.into_iter().map(to_reply).collect(),
         meta,
     ))
+}
+
+/// 单个申请详情；刷新详情页 / 直接打开链接也拿得到。
+pub async fn get_application(
+    State(state): State<GatewayState>,
+    Path(application_id): Path<String>,
+) -> Result<Envelope<ApplicationReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .get_merchant_application(GetMerchantApplicationRequest { application_id })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let Some(application) = reply.application else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少申请单（application）",
+        ));
+    };
+
+    Ok(Envelope::ok(to_reply(application)))
 }
 
 #[derive(Serialize)]

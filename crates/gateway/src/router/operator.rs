@@ -52,6 +52,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             ),
         )
         .route(
+            "/operator/merchant-applications/{id}",
+            guarded(
+                get(operator::get_application),
+                &state,
+                "merchant_application.list",
+            ),
+        )
+        .route(
             "/operator/merchant-applications/{id}/approve",
             guarded(
                 post(operator::approve_application),
