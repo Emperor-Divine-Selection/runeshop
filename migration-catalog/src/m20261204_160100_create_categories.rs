@@ -4,7 +4,7 @@ pub struct Migration;
 
 impl MigrationName for Migration {
     fn name(&self) -> &str {
-        "m20261204_150000_create_table_products"
+        "m20261204_160100_create_categories"
     }
 }
 
@@ -14,7 +14,7 @@ impl MigrationTrait for Migration {
         manager
             .get_connection()
             .execute_unprepared(include_str!(
-                "../sql/m20261204_150000_create_table_products.up.sql"
+                "../sql/m20261204_160100_create_categories.up.sql"
             ))
             .await?;
         Ok(())
@@ -24,7 +24,7 @@ impl MigrationTrait for Migration {
         manager
             .get_connection()
             .execute_unprepared(include_str!(
-                "../sql/m20261204_150000_create_table_products.down.sql"
+                "../sql/m20261204_160100_create_categories.down.sql"
             ))
             .await?;
         Ok(())

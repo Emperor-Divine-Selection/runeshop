@@ -2,11 +2,15 @@ pub use sea_orm_migration::prelude::*;
 
 pub struct Migrator;
 
-mod m20261204_150000_create_table_products;
+mod m20261204_160000_create_updated_at_function;
+mod m20261204_160100_create_categories;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(m20261204_150000_create_table_products::Migration)]
+        vec![
+            Box::new(m20261204_160000_create_updated_at_function::Migration),
+            Box::new(m20261204_160100_create_categories::Migration),
+        ]
     }
 }
