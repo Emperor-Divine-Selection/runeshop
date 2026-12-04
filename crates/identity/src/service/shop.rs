@@ -62,3 +62,21 @@ pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail
         merchant_count,
     })
 }
+
+pub async fn freeze<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Frozen).await
+}
+
+pub async fn unfreeze<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Active).await
+}
+
+async fn set_status<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    status: ShopStatus,
+) -> Result<Model, ServiceError> {
+    shop::update_status(db, shop_id, status)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))
+}

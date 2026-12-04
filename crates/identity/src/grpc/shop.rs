@@ -6,9 +6,9 @@ use crate::model::shops::Model;
 use crate::service::shop;
 
 use super::{
-    GetShopRequest, GetShopResponse, IdentityState, ListShopsRequest, ListShopsResponse,
-    ShopDetail, ShopStatus as ProtoShopStatus, ShopSummary, ok_status, to_business_status,
-    to_transport_status,
+    FreezeShopRequest, GetShopRequest, GetShopResponse, IdentityState, ListShopsRequest,
+    ListShopsResponse, SetShopStatusResponse, ShopDetail, ShopStatus as ProtoShopStatus,
+    ShopSummary, UnfreezeShopRequest, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn list_shops(
@@ -70,6 +70,58 @@ pub async fn get_shop(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetShopResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn freeze_shop(
+    grpc: &IdentityState,
+    request: Request<FreezeShopRequest>,
+) -> Result<Response<SetShopStatusResponse>, Status> {
+    set_shop_status(
+        grpc,
+        &request.into_inner().shop_id,
+        DomainShopStatus::Frozen,
+    )
+    .await
+}
+
+pub async fn unfreeze_shop(
+    grpc: &IdentityState,
+    request: Request<UnfreezeShopRequest>,
+) -> Result<Response<SetShopStatusResponse>, Status> {
+    set_shop_status(
+        grpc,
+        &request.into_inner().shop_id,
+        DomainShopStatus::Active,
+    )
+    .await
+}
+
+async fn set_shop_status(
+    grpc: &IdentityState,
+    raw_shop_id: &str,
+    status: DomainShopStatus,
+) -> Result<Response<SetShopStatusResponse>, Status> {
+    let shop_id = Uuid::parse_str(raw_shop_id)
+        .map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))?;
+
+    let result = match status {
+        DomainShopStatus::Frozen => shop::freeze(&grpc.db, shop_id).await,
+        DomainShopStatus::Active => shop::unfreeze(&grpc.db, shop_id).await,
+    };
+
+    match result {
+        Ok(shop) => Ok(Response::new(SetShopStatusResponse {
+            status: Some(ok_status()),
+            shop_status: shop_status_label(shop.status).to_owned(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(SetShopStatusResponse {
                 status: Some(status),
                 ..Default::default()
             })),

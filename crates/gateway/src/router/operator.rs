@@ -99,6 +99,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             "/operator/shops/{id}",
             guarded(get(operator::get_shop), &state, "shop.list"),
         )
+        .route(
+            "/operator/shops/{id}/freeze",
+            guarded(post(operator::freeze_shop), &state, "shop.manage"),
+        )
+        .route(
+            "/operator/shops/{id}/unfreeze",
+            guarded(post(operator::unfreeze_shop), &state, "shop.manage"),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

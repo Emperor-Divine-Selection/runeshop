@@ -215,6 +215,20 @@ impl identity_service_server::IdentityService for IdentityState {
         shop::get_shop(self, request).await
     }
 
+    async fn freeze_shop(
+        &self,
+        request: Request<FreezeShopRequest>,
+    ) -> Result<Response<SetShopStatusResponse>, Status> {
+        shop::freeze_shop(self, request).await
+    }
+
+    async fn unfreeze_shop(
+        &self,
+        request: Request<UnfreezeShopRequest>,
+    ) -> Result<Response<SetShopStatusResponse>, Status> {
+        shop::unfreeze_shop(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,

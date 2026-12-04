@@ -93,6 +93,8 @@ service IdentityService {
   // 运营店铺管理
   rpc ListShops(ListShopsRequest) returns (ListShopsResponse);
   rpc GetShop(GetShopRequest) returns (GetShopResponse);
+  rpc FreezeShop(FreezeShopRequest) returns (SetShopStatusResponse);
+  rpc UnfreezeShop(UnfreezeShopRequest) returns (SetShopStatusResponse);
 
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
@@ -412,6 +414,19 @@ message ShopDetail {
 message GetShopResponse {
   BusinessStatus status = 1;
   ShopDetail     shop   = 2;
+}
+
+message FreezeShopRequest {
+  string shop_id = 1;
+}
+
+message UnfreezeShopRequest {
+  string shop_id = 1;
+}
+
+message SetShopStatusResponse {
+  BusinessStatus status      = 1;
+  string         shop_status = 2; // active / frozen
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）

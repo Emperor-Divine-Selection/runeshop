@@ -1,8 +1,8 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::{Expr, ExprTrait, Func};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder,
+    ActiveEnum, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
 
@@ -64,4 +64,20 @@ pub async fn list_page<C: ConnectionTrait>(
     let items = paginator.fetch_page(page.saturating_sub(1)).await?;
 
     Ok((items, total))
+}
+
+/// 改店铺状态；返回更新后的行，不存在返回 `None`。
+pub async fn update_status<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    status: ShopStatus,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Shops::update_many()
+        .col_expr(Column::Status, Expr::value(status.to_value()))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
 }

@@ -3,7 +3,10 @@ use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    grpc::{GetShopRequest, ListShopsRequest, ShopStatus as ProtoShopStatus},
+    grpc::{
+        FreezeShopRequest, GetShopRequest, ListShopsRequest, ShopStatus as ProtoShopStatus,
+        UnfreezeShopRequest,
+    },
     state::GatewayState,
     transport::error::ApiError,
     transport::extract::ApiQuery,
@@ -134,5 +137,60 @@ pub async fn get_shop(
         owner_username: shop.owner_username,
         owner_email: shop.owner_email,
         merchant_count: shop.merchant_count,
+    }))
+}
+
+#[derive(Serialize)]
+pub struct ShopStatusReply {
+    pub status: String,
+}
+
+pub async fn freeze_shop(
+    State(state): State<GatewayState>,
+    Path(shop_id): Path<String>,
+) -> Result<Envelope<ShopStatusReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .freeze_shop(FreezeShopRequest { shop_id })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::ok(ShopStatusReply {
+        status: reply.shop_status,
+    }))
+}
+
+pub async fn unfreeze_shop(
+    State(state): State<GatewayState>,
+    Path(shop_id): Path<String>,
+) -> Result<Envelope<ShopStatusReply>, ApiError> {
+    let mut client = state.identity.clone();
+
+    let reply = client
+        .unfreeze_shop(UnfreezeShopRequest { shop_id })
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::ok(ShopStatusReply {
+        status: reply.shop_status,
     }))
 }
