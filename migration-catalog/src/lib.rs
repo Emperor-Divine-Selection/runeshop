@@ -12,6 +12,7 @@ mod m20261204_160600_create_spec_values;
 mod m20261204_160700_create_product_skus;
 mod m20261204_160800_create_sku_spec_values;
 mod m20261204_160900_create_attribute_definitions;
+mod m20261204_161000_create_attribute_options;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -27,6 +28,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_160700_create_product_skus::Migration),
             Box::new(m20261204_160800_create_sku_spec_values::Migration),
             Box::new(m20261204_160900_create_attribute_definitions::Migration),
+            Box::new(m20261204_161000_create_attribute_options::Migration),
         ]
     }
 }
