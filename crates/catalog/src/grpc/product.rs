@@ -29,9 +29,11 @@ impl CatalogService for CatalogState {
             &self.db,
             shop_id,
             CreateProductInput {
+                category_id: input.category_id,
+                brand_id: non_empty(input.brand_id),
                 name: input.name,
-                description: Some(input.description),
-                cover_image_key: Some(input.cover_image_key),
+                subtitle: non_empty(input.subtitle),
+                description: non_empty(input.description),
             },
         )
         .await;
@@ -41,9 +43,14 @@ impl CatalogService for CatalogState {
                 status: Some(ok_status()),
                 id: product.id.to_string(),
                 shop_id: product.shop_id.to_string(),
+                category_id: product.category_id.to_string(),
+                brand_id: product
+                    .brand_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_default(),
                 name: product.name,
+                subtitle: product.subtitle.unwrap_or_default(),
                 description: product.description.unwrap_or_default(),
-                cover_image_key: product.cover_image_key.unwrap_or_default(),
                 product_status: product_status_label(product.status).to_owned(),
                 created_at: product.created_at.to_rfc3339(),
                 updated_at: product.updated_at.to_rfc3339(),
@@ -103,6 +110,10 @@ fn required_metadata_uuid(
         .map_err(|_| Status::invalid_argument(format!("{label}格式不正确（{key}）")))
 }
 
+fn non_empty(value: String) -> Option<String> {
+    if value.is_empty() { None } else { Some(value) }
+}
+
 fn ok_status() -> BusinessStatus {
     BusinessStatus {
         code: 0,
@@ -127,6 +138,7 @@ fn to_transport_status(err: ServiceError) -> Status {
 
 fn product_status_label(status: ProductStatus) -> &'static str {
     match status {
+        ProductStatus::Draft => "draft",
         ProductStatus::OnSale => "on_sale",
         ProductStatus::OffShelf => "off_shelf",
     }

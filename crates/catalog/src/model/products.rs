@@ -8,19 +8,72 @@ use sea_orm::entity::prelude::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
-    #[sea_orm(unique_key = "uq_products_shop_id_name")]
     pub shop_id: Uuid,
+    pub category_id: Uuid,
+    pub brand_id: Option<Uuid>,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
-    #[sea_orm(unique_key = "uq_products_shop_id_name")]
     pub name: String,
+    pub subtitle: Option<String>,
     #[sea_orm(column_type = "Text", nullable)]
     pub description: Option<String>,
-    pub cover_image_key: Option<String>,
     pub status: ProductStatus,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-pub enum Relation {}
+pub enum Relation {
+    #[sea_orm(
+        belongs_to = "super::brands::Entity",
+        from = "Column::BrandId",
+        to = "super::brands::Column::Id",
+        on_update = "NoAction",
+        on_delete = "SetNull"
+    )]
+    Brands,
+    #[sea_orm(
+        belongs_to = "super::categories::Entity",
+        from = "Column::CategoryId",
+        to = "super::categories::Column::Id",
+        on_update = "NoAction",
+        on_delete = "Restrict"
+    )]
+    Categories,
+    #[sea_orm(has_many = "super::product_attribute_values::Entity")]
+    ProductAttributeValues,
+    #[sea_orm(has_many = "super::product_images::Entity")]
+    ProductImages,
+    #[sea_orm(has_many = "super::product_skus::Entity")]
+    ProductSkus,
+}
+
+impl Related<super::brands::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Brands.def()
+    }
+}
+
+impl Related<super::categories::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::Categories.def()
+    }
+}
+
+impl Related<super::product_attribute_values::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ProductAttributeValues.def()
+    }
+}
+
+impl Related<super::product_images::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ProductImages.def()
+    }
+}
+
+impl Related<super::product_skus::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ProductSkus.def()
+    }
+}
 
 impl ActiveModelBehavior for ActiveModel {}

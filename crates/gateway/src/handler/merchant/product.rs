@@ -14,20 +14,25 @@ use crate::{
 
 #[derive(Deserialize)]
 pub struct CreateProductBody {
+    pub category_id: String,
+    #[serde(default)]
+    pub brand_id: Option<String>,
     pub name: String,
     #[serde(default)]
-    pub description: Option<String>,
+    pub subtitle: Option<String>,
     #[serde(default)]
-    pub cover_image_key: Option<String>,
+    pub description: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct ProductReply {
     pub id: String,
     pub shop_id: String,
+    pub category_id: String,
+    pub brand_id: String,
     pub name: String,
+    pub subtitle: String,
     pub description: String,
-    pub cover_image_key: String,
     pub status: String,
     pub created_at: String,
     pub updated_at: String,
@@ -61,9 +66,11 @@ pub async fn create_product(
     }
 
     let mut request = tonic::Request::new(CreateProductRequest {
+        category_id: body.category_id,
+        brand_id: body.brand_id.unwrap_or_default(),
         name: body.name,
+        subtitle: body.subtitle.unwrap_or_default(),
         description: body.description.unwrap_or_default(),
-        cover_image_key: body.cover_image_key.unwrap_or_default(),
     });
 
     let shop_id = MetadataValue::try_from(merchant.shop_id.as_str())
@@ -96,9 +103,11 @@ pub async fn create_product(
     Ok(Envelope::ok(ProductReply {
         id: reply.id,
         shop_id: reply.shop_id,
+        category_id: reply.category_id,
+        brand_id: reply.brand_id,
         name: reply.name,
+        subtitle: reply.subtitle,
         description: reply.description,
-        cover_image_key: reply.cover_image_key,
         status: reply.product_status,
         created_at: reply.created_at,
         updated_at: reply.updated_at,

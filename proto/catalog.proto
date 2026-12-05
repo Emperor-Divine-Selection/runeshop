@@ -17,21 +17,25 @@ service CatalogService {
 }
 
 message CreateProductRequest {
-  string name            = 1;
-  string description     = 2;
-  string cover_image_key = 3;
+  string category_id = 1;
+  string brand_id    = 2; // 可空
+  string name        = 3;
+  string subtitle    = 4; // 可空
+  string description = 5; // 可空
 }
 
 message CreateProductResponse {
-  BusinessStatus status          = 1;
-  string         id              = 2;
-  string         shop_id         = 3;
-  string         name            = 4;
-  string         description     = 5;
-  string         cover_image_key = 6;
-  string         product_status  = 7; // "off_shelf"
-  string         created_at      = 8; // RFC3339 UTC
-  string         updated_at      = 9;
+  BusinessStatus status         = 1;
+  string         id             = 2;
+  string         shop_id        = 3;
+  string         category_id    = 4;
+  string         brand_id       = 5;
+  string         name           = 6;
+  string         subtitle       = 7;
+  string         description    = 8;
+  string         product_status = 9; // "draft" / "on_sale" / "off_shelf"
+  string         created_at     = 10; // RFC3339 UTC
+  string         updated_at     = 11;
 }
 
 message UploadProductCoverRequest {

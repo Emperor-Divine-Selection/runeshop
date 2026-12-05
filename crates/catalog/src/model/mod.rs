@@ -2,5 +2,15 @@
 
 pub mod prelude;
 
+pub mod attribute_definitions;
+pub mod attribute_options;
+pub mod brands;
+pub mod categories;
+pub mod product_attribute_values;
+pub mod product_images;
+pub mod product_skus;
 pub mod products;
 pub mod sea_orm_active_enums;
+pub mod sku_spec_values;
+pub mod spec_groups;
+pub mod spec_values;
