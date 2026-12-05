@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::model::categories::Model as CategoryModel;
 use crate::model::products::Model;
 use crate::model::sea_orm_active_enums::{
-    AttributeInputType, BrandStatus, CategoryStatus, ProductStatus, SkuStatus,
+    AttributeInputType, BrandStatus, ProductStatus, SkuStatus,
 };
+use crate::service::category as category_rules;
 use crate::service::error::ServiceError;
 use crate::store::product::{self, NewProduct};
 use crate::store::product_attribute_value::{self, NewProductAttributeValue};
@@ -282,10 +283,12 @@ async fn validate_publishable<C: ConnectionTrait>(
     db: &C,
     product: &Model,
 ) -> Result<(), ServiceError> {
-    let category = category::find_by_id(db, product.category_id)
-        .await?
+    let categories = category::find_all(db).await?;
+    let category = categories
+        .iter()
+        .find(|item| item.id == product.category_id)
         .ok_or_else(|| ServiceError::InvalidParams("类目不存在".to_owned()))?;
-    if category.status != CategoryStatus::Active {
+    if !category_rules::effective_active(&categories, category.id) {
         return Err(ServiceError::InvalidParams("类目已停用".to_owned()));
     }
 
@@ -334,13 +337,19 @@ async fn validate_publishable<C: ConnectionTrait>(
 
 async fn validate_category<C: ConnectionTrait>(db: &C, raw: &str) -> Result<Uuid, ServiceError> {
     let category_id = parse_uuid(raw, "类目编号")?;
-    let category = category::find_by_id(db, category_id)
-        .await?
+    let categories = category::find_all(db).await?;
+    let category = categories
+        .iter()
+        .find(|item| item.id == category_id)
         .ok_or_else(|| ServiceError::InvalidParams("类目不存在".to_owned()))?;
-    if category.status != CategoryStatus::Active {
+
+    if !category_rules::effective_active(&categories, category.id) {
         return Err(ServiceError::InvalidParams("类目已停用".to_owned()));
     }
-    if category::has_children(db, category_id).await? {
+    if categories
+        .iter()
+        .any(|item| item.parent_id == Some(category_id))
+    {
         return Err(ServiceError::InvalidParams(
             "商品只能挂在叶子类目".to_owned(),
         ));
@@ -1011,7 +1020,7 @@ pub async fn list_public_products(
     let categories = category::find_all(db).await?;
     let active_ids = categories
         .iter()
-        .filter(|category| category.status == CategoryStatus::Active)
+        .filter(|category| category_rules::effective_active(&categories, category.id))
         .map(|category| category.id)
         .collect::<Vec<_>>();
 
@@ -1081,10 +1090,12 @@ pub async fn get_public_product(
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
 
-    let category = category::find_by_id(db, product.category_id)
-        .await?
+    let categories = category::find_all(db).await?;
+    let category = categories
+        .iter()
+        .find(|item| item.id == product.category_id)
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
-    if category.status != CategoryStatus::Active {
+    if !category_rules::effective_active(&categories, category.id) {
         return Err(ServiceError::StateChanged("商品不存在".to_owned()));
     }
 
@@ -1130,7 +1141,7 @@ pub async fn get_public_product(
 
     Ok(PublicProductDetail {
         product,
-        category_name: category.name,
+        category_name: category.name.clone(),
         images,
         skus,
         attributes,

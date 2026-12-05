@@ -17,6 +17,12 @@ service CatalogService {
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
   rpc GetPublicProduct(GetPublicProductRequest) returns (GetPublicProductResponse);
+  rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
+  rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse);
+  rpc UpdateCategory(UpdateCategoryRequest) returns (UpdateCategoryResponse);
+  rpc MoveCategory(MoveCategoryRequest) returns (MoveCategoryResponse);
+  rpc SetCategoryStatus(SetCategoryStatusRequest) returns (SetCategoryStatusResponse);
+  rpc DeleteCategory(DeleteCategoryRequest) returns (DeleteCategoryResponse);
   rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
   rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
@@ -249,4 +255,75 @@ message PublicProductSpecValue {
 message PublicProductAttribute {
   string name  = 1;
   string value = 2;
+}
+
+message ListCategoriesRequest {
+  string status = 1; // 空 = 全部
+}
+
+message CategoryItem {
+  string id              = 1;
+  string parent_id       = 2;
+  string name            = 3;
+  int32  sort_order      = 4;
+  string category_status = 5;
+  uint64 child_count     = 6;
+  int64  product_count   = 7;
+  string created_at      = 8;
+  string updated_at      = 9;
+}
+
+message ListCategoriesResponse {
+  BusinessStatus status = 1;
+  repeated CategoryItem categories = 2;
+}
+
+message CreateCategoryRequest {
+  string parent_id  = 1; // 可空
+  string name       = 2;
+  int32  sort_order = 3;
+}
+
+message CreateCategoryResponse {
+  BusinessStatus status = 1;
+  CategoryItem   category = 2;
+}
+
+message UpdateCategoryRequest {
+  string          category_id = 1;
+  optional string name        = 2;
+  optional int32  sort_order  = 3;
+}
+
+message UpdateCategoryResponse {
+  BusinessStatus status = 1;
+  CategoryItem   category = 2;
+}
+
+message MoveCategoryRequest {
+  string category_id = 1;
+  string parent_id   = 2; // 空 = 移到根
+}
+
+message MoveCategoryResponse {
+  BusinessStatus status = 1;
+  CategoryItem   category = 2;
+}
+
+message SetCategoryStatusRequest {
+  string category_id     = 1;
+  string category_status = 2; // active / disabled
+}
+
+message SetCategoryStatusResponse {
+  BusinessStatus status = 1;
+  CategoryItem   category = 2;
+}
+
+message DeleteCategoryRequest {
+  string category_id = 1;
+}
+
+message DeleteCategoryResponse {
+  BusinessStatus status = 1;
 }

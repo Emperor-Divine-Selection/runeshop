@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{MethodRouter, get, post},
+    routing::{MethodRouter, delete, get, patch, post},
 };
 use common::role::Role;
 
@@ -110,6 +110,34 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route(
             "/operator/shops/{id}/unfreeze",
             guarded(post(operator::unfreeze_shop), &state, "shop.manage"),
+        )
+        .route(
+            "/operator/categories",
+            guarded(
+                get(operator::list_categories).post(operator::create_category),
+                &state,
+                "category.manage",
+            ),
+        )
+        .route(
+            "/operator/categories/{id}",
+            guarded(
+                patch(operator::update_category).delete(operator::delete_category),
+                &state,
+                "category.manage",
+            ),
+        )
+        .route(
+            "/operator/categories/{id}/move",
+            guarded(post(operator::move_category), &state, "category.manage"),
+        )
+        .route(
+            "/operator/categories/{id}/enable",
+            guarded(post(operator::enable_category), &state, "category.manage"),
+        )
+        .route(
+            "/operator/categories/{id}/disable",
+            guarded(post(operator::disable_category), &state, "category.manage"),
         )
 }
 

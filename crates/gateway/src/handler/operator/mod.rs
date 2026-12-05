@@ -1,6 +1,7 @@
 mod application;
 mod auth;
 mod avatar;
+mod category;
 mod merchant;
 mod password;
 mod profile;
@@ -9,6 +10,7 @@ mod shop;
 pub use application::*;
 pub use auth::*;
 pub use avatar::*;
+pub use category::*;
 pub use merchant::*;
 pub use password::*;
 pub use profile::*;

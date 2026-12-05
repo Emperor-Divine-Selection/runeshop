@@ -2,17 +2,27 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use super::{
-    BusinessStatus, CreateProductAttribute, CreateProductImage, CreateProductRequest,
-    CreateProductResponse, CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
-    GetPublicProductRequest, GetPublicProductResponse, ListMerchantProductsRequest,
+    BusinessStatus, CategoryItem, CreateCategoryRequest, CreateCategoryResponse,
+    CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductResponse,
+    CreateProductSku, DeleteCategoryRequest, DeleteCategoryResponse, GetMerchantProductRequest,
+    GetMerchantProductResponse, GetPublicProductRequest, GetPublicProductResponse,
+    ListCategoriesRequest, ListCategoriesResponse, ListMerchantProductsRequest,
     ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
     MerchantProductAttribute, MerchantProductDetail, MerchantProductImage, MerchantProductListItem,
-    MerchantProductSku, MerchantProductSpecValue, OffShelfProductRequest, OffShelfProductResponse,
-    PublicProductAttribute, PublicProductDetail, PublicProductImage, PublicProductListItem,
-    PublicProductSku, PublicProductSpecValue, PublishProductRequest, PublishProductResponse,
+    MerchantProductSku, MerchantProductSpecValue, MoveCategoryRequest, MoveCategoryResponse,
+    OffShelfProductRequest, OffShelfProductResponse, PublicProductAttribute, PublicProductDetail,
+    PublicProductImage, PublicProductListItem, PublicProductSku, PublicProductSpecValue,
+    PublishProductRequest, PublishProductResponse, SetCategoryStatusRequest,
+    SetCategoryStatusResponse, UpdateCategoryRequest, UpdateCategoryResponse,
     UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
 };
-use crate::model::sea_orm_active_enums::{AttributeInputType, ProductStatus, SkuStatus};
+use crate::model::sea_orm_active_enums::{
+    AttributeInputType, CategoryStatus, ProductStatus, SkuStatus,
+};
+use crate::service::category::{
+    self as category_service, CategoryItem as CategoryItemData, CreateCategoryInput,
+    UpdateCategoryInput,
+};
 use crate::service::cover;
 use crate::service::error::ServiceError;
 use crate::service::product::{
@@ -25,6 +35,159 @@ use media::MediaStore;
 
 #[tonic::async_trait]
 impl CatalogService for CatalogState {
+    async fn list_categories(
+        &self,
+        request: Request<ListCategoriesRequest>,
+    ) -> Result<Response<ListCategoriesResponse>, Status> {
+        let input = request.into_inner();
+        let result = category_service::list(&self.db, non_empty(input.status)).await;
+
+        match result {
+            Ok(items) => Ok(Response::new(ListCategoriesResponse {
+                status: Some(ok_status()),
+                categories: items.into_iter().map(to_category_item).collect(),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(ListCategoriesResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn create_category(
+        &self,
+        request: Request<CreateCategoryRequest>,
+    ) -> Result<Response<CreateCategoryResponse>, Status> {
+        let input = request.into_inner();
+        let result = category_service::create(
+            &self.db,
+            CreateCategoryInput {
+                parent_id: non_empty(input.parent_id),
+                name: input.name,
+                sort_order: input.sort_order,
+            },
+        )
+        .await;
+
+        match result {
+            Ok(item) => Ok(Response::new(CreateCategoryResponse {
+                status: Some(ok_status()),
+                category: Some(to_category_item(item)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(CreateCategoryResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn update_category(
+        &self,
+        request: Request<UpdateCategoryRequest>,
+    ) -> Result<Response<UpdateCategoryResponse>, Status> {
+        let input = request.into_inner();
+        let result = category_service::update(
+            &self.db,
+            &input.category_id,
+            UpdateCategoryInput {
+                name: input.name,
+                sort_order: input.sort_order,
+            },
+        )
+        .await;
+
+        match result {
+            Ok(item) => Ok(Response::new(UpdateCategoryResponse {
+                status: Some(ok_status()),
+                category: Some(to_category_item(item)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(UpdateCategoryResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn move_category(
+        &self,
+        request: Request<MoveCategoryRequest>,
+    ) -> Result<Response<MoveCategoryResponse>, Status> {
+        let input = request.into_inner();
+        let result = category_service::move_category(
+            &self.db,
+            &input.category_id,
+            non_empty(input.parent_id),
+        )
+        .await;
+
+        match result {
+            Ok(item) => Ok(Response::new(MoveCategoryResponse {
+                status: Some(ok_status()),
+                category: Some(to_category_item(item)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(MoveCategoryResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn set_category_status(
+        &self,
+        request: Request<SetCategoryStatusRequest>,
+    ) -> Result<Response<SetCategoryStatusResponse>, Status> {
+        let input = request.into_inner();
+        let result =
+            category_service::set_status(&self.db, &input.category_id, &input.category_status)
+                .await;
+
+        match result {
+            Ok(item) => Ok(Response::new(SetCategoryStatusResponse {
+                status: Some(ok_status()),
+                category: Some(to_category_item(item)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(SetCategoryStatusResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn delete_category(
+        &self,
+        request: Request<DeleteCategoryRequest>,
+    ) -> Result<Response<DeleteCategoryResponse>, Status> {
+        let input = request.into_inner();
+        let result = category_service::delete(&self.db, &input.category_id).await;
+
+        match result {
+            Ok(()) => Ok(Response::new(DeleteCategoryResponse {
+                status: Some(ok_status()),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(DeleteCategoryResponse {
+                    status: Some(status),
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
     async fn create_product(
         &self,
         request: Request<CreateProductRequest>,
@@ -413,6 +576,31 @@ fn to_business_status(err: &ServiceError) -> Option<BusinessStatus> {
 fn to_transport_status(err: ServiceError) -> Status {
     tracing::error!(error = %err, "catalog 内部错误");
     Status::internal("内部错误")
+}
+
+fn category_status_label(status: CategoryStatus) -> &'static str {
+    match status {
+        CategoryStatus::Active => "active",
+        CategoryStatus::Disabled => "disabled",
+    }
+}
+
+fn to_category_item(item: CategoryItemData) -> CategoryItem {
+    CategoryItem {
+        id: item.category.id.to_string(),
+        parent_id: item
+            .category
+            .parent_id
+            .map(|id| id.to_string())
+            .unwrap_or_default(),
+        name: item.category.name,
+        sort_order: item.category.sort_order,
+        category_status: category_status_label(item.category.status).to_owned(),
+        child_count: item.child_count,
+        product_count: item.product_count,
+        created_at: item.category.created_at.to_rfc3339(),
+        updated_at: item.category.updated_at.to_rfc3339(),
+    }
 }
 
 fn product_status_label(status: ProductStatus) -> &'static str {
