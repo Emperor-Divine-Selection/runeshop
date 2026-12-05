@@ -1,11 +1,12 @@
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::ShopStatus;
 use crate::model::shops::Model;
 use crate::service::error::ServiceError;
-use crate::store::{merchant, merchant_role, shop};
+use crate::store::outbox::NewEvent;
+use crate::store::{merchant, merchant_role, outbox, shop};
 
 #[derive(Debug)]
 pub struct ShopPage {
@@ -63,20 +64,48 @@ pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail
     })
 }
 
-pub async fn freeze<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<Model, ServiceError> {
-    set_status(db, shop_id, ShopStatus::Frozen).await
+pub async fn freeze(db: &DatabaseConnection, shop_id: Uuid) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Frozen, "shop.frozen").await
 }
 
-pub async fn unfreeze<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<Model, ServiceError> {
-    set_status(db, shop_id, ShopStatus::Active).await
+pub async fn unfreeze(db: &DatabaseConnection, shop_id: Uuid) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Active, "shop.unfrozen").await
 }
 
-async fn set_status<C: ConnectionTrait>(
-    db: &C,
+async fn set_status(
+    db: &DatabaseConnection,
     shop_id: Uuid,
     status: ShopStatus,
+    event_type: &str,
 ) -> Result<Model, ServiceError> {
-    shop::update_status(db, shop_id, status)
+    let status_label = status_label(&status);
+    let txn = db.begin().await?;
+
+    let shop = shop::update_status(&txn, shop_id, status)
         .await?
-        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))
+        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))?;
+
+    outbox::create(
+        &txn,
+        NewEvent {
+            event_id: Uuid::now_v7(),
+            event_type: event_type.to_owned(),
+            aggregate_id: shop_id,
+            payload: serde_json::json!({
+                "shop_id": shop_id,
+                "status": status_label,
+            }),
+        },
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(shop)
+}
+
+fn status_label(status: &ShopStatus) -> &'static str {
+    match status {
+        ShopStatus::Active => "active",
+        ShopStatus::Frozen => "frozen",
+    }
 }

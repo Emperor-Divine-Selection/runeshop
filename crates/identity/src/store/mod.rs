@@ -8,4 +8,5 @@ pub mod merchant_role_permission;
 pub mod operator;
 pub mod operator_role;
 pub mod operator_role_permission;
+pub mod outbox;
 pub mod shop;

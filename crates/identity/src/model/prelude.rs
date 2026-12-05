@@ -8,4 +8,5 @@ pub use super::merchants::Entity as Merchants;
 pub use super::operator_role_permissions::Entity as OperatorRolePermissions;
 pub use super::operator_roles::Entity as OperatorRoles;
 pub use super::operators::Entity as Operators;
+pub use super::outbox_events::Entity as OutboxEvents;
 pub use super::shops::Entity as Shops;

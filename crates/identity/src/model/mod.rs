@@ -11,5 +11,6 @@ pub mod merchants;
 pub mod operator_role_permissions;
 pub mod operator_roles;
 pub mod operators;
+pub mod outbox_events;
 pub mod sea_orm_active_enums;
 pub mod shops;
