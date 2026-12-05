@@ -1,6 +1,7 @@
 mod grpc;
 mod model;
 mod service;
+mod shop_projection;
 mod state;
 mod store;
 
@@ -29,11 +30,17 @@ async fn run() -> Result<(), Box<dyn Error>> {
     log_init("catalog");
 
     let database_url = config::required("POSTGRES_URL_CATALOG")?;
+    let valkey_url = config::required("VALKEY_URL")?;
     let grpc_addr: SocketAddr =
         config::parse_required("CATALOG_GRPC_ADDR", "地址（例如 127.0.0.1:50052）")?;
 
     let db = Database::connect(&database_url).await?;
     let media = Arc::new(MediaStore::new(MediaConfig::from_env()?)?);
+
+    let projection_db = db.clone();
+    tokio::spawn(async move {
+        shop_projection::run(projection_db, valkey_url).await;
+    });
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(

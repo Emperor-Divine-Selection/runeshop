@@ -8,6 +8,7 @@ common = { path = "../common" }
 dotenvy = "0.15.7"
 media = { version = "0.1.0", path = "../media" }
 prost = "0.14.5"
+redis = { version = "1.8.3", default-features = false, features = ["connection-manager", "tokio-comp", "streams"] }
 sea-orm = { workspace = true }
 thiserror = { workspace = true }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
