@@ -68,18 +68,25 @@ pub struct SkuAggregate {
 pub async fn aggregate_by_product_ids<C: ConnectionTrait>(
     db: &C,
     product_ids: &[Uuid],
+    status: Option<SkuStatus>,
 ) -> Result<Vec<SkuAggregate>, StoreError> {
     if product_ids.is_empty() {
         return Ok(Vec::new());
     }
 
-    Ok(ProductSkus::find()
+    let mut query = ProductSkus::find()
         .select_only()
         .column(Column::ProductId)
         .column_as(Column::PriceCents.min(), "min_price_cents")
         .column_as(Column::PriceCents.max(), "max_price_cents")
         .column_as(Column::Id.count(), "sku_count")
-        .filter(Column::ProductId.is_in(product_ids.iter().copied()))
+        .filter(Column::ProductId.is_in(product_ids.iter().copied()));
+
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+
+    Ok(query
         .group_by(Column::ProductId)
         .into_model::<SkuAggregate>()
         .all(db)
@@ -89,9 +96,14 @@ pub async fn aggregate_by_product_ids<C: ConnectionTrait>(
 pub async fn find_by_product<C: ConnectionTrait>(
     db: &C,
     product_id: Uuid,
+    status: Option<SkuStatus>,
 ) -> Result<Vec<Model>, StoreError> {
-    Ok(ProductSkus::find()
-        .filter(Column::ProductId.eq(product_id))
+    let mut query = ProductSkus::find().filter(Column::ProductId.eq(product_id));
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+
+    Ok(query
         .order_by_asc(Column::CreatedAt)
         .order_by_asc(Column::Id)
         .all(db)

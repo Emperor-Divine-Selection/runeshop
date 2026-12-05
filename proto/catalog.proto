@@ -15,6 +15,8 @@ service CatalogService {
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
   rpc ListMerchantProducts(ListMerchantProductsRequest) returns (ListMerchantProductsResponse);
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
+  rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
+  rpc GetPublicProduct(GetPublicProductRequest) returns (GetPublicProductResponse);
   rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
   rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
@@ -176,4 +178,75 @@ message MerchantProductAttribute {
   string name         = 2;
   string input_type   = 3;
   string value        = 4;
+}
+
+message ListPublicProductsRequest {
+  string category_id = 1; // 空 = 全部
+  int32  page        = 2;
+  int32  page_size   = 3;
+}
+
+message ListPublicProductsResponse {
+  BusinessStatus status    = 1;
+  repeated PublicProductListItem items = 2;
+  int64          total     = 3;
+  int32          page      = 4;
+  int32          page_size = 5;
+}
+
+message PublicProductListItem {
+  string id              = 1;
+  string name            = 2;
+  string subtitle        = 3;
+  string cover_image_url = 4;
+  int32  min_price_cents = 5;
+  int32  max_price_cents = 6;
+}
+
+message GetPublicProductRequest {
+  string product_id = 1;
+}
+
+message GetPublicProductResponse {
+  BusinessStatus      status  = 1;
+  PublicProductDetail product = 2;
+}
+
+message PublicProductDetail {
+  string id            = 1;
+  string shop_id       = 2;
+  string category_id   = 3;
+  string category_name = 4;
+  string name          = 5;
+  string subtitle      = 6;
+  string description   = 7;
+  repeated PublicProductImage     images     = 8;
+  repeated PublicProductSku       skus       = 9;
+  repeated PublicProductAttribute attributes = 10;
+  string created_at    = 11;
+  string updated_at    = 12;
+}
+
+message PublicProductImage {
+  string image_key  = 1;
+  string image_url  = 2;
+  int32  sort_order = 3;
+  bool   is_cover   = 4;
+}
+
+message PublicProductSku {
+  string id = 1;
+  repeated PublicProductSpecValue spec_values = 2;
+  int32 price_cents = 3;
+  optional int32 original_price_cents = 4;
+}
+
+message PublicProductSpecValue {
+  string group_name = 1;
+  string value      = 2;
+}
+
+message PublicProductAttribute {
+  string name  = 1;
+  string value = 2;
 }

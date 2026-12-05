@@ -112,3 +112,51 @@ pub async fn count<C: ConnectionTrait>(
     }
     Ok(query.count(db).await?)
 }
+
+pub async fn list_public<C: ConnectionTrait>(
+    db: &C,
+    category_ids: &[Uuid],
+    page: u64,
+    page_size: u64,
+) -> Result<Vec<Model>, StoreError> {
+    if category_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let offset = (page - 1) * page_size;
+    Ok(Products::find()
+        .filter(Column::Status.eq(ProductStatus::OnSale))
+        .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .offset(offset)
+        .limit(page_size)
+        .all(db)
+        .await?)
+}
+
+pub async fn count_public<C: ConnectionTrait>(
+    db: &C,
+    category_ids: &[Uuid],
+) -> Result<u64, StoreError> {
+    if category_ids.is_empty() {
+        return Ok(0);
+    }
+
+    Ok(Products::find()
+        .filter(Column::Status.eq(ProductStatus::OnSale))
+        .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
+        .count(db)
+        .await?)
+}
+
+pub async fn find_public_by_id<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Products::find()
+        .filter(Column::Id.eq(id))
+        .filter(Column::Status.eq(ProductStatus::OnSale))
+        .one(db)
+        .await?)
+}

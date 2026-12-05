@@ -4,18 +4,21 @@ use uuid::Uuid;
 use super::{
     BusinessStatus, CreateProductAttribute, CreateProductImage, CreateProductRequest,
     CreateProductResponse, CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductAttribute,
-    MerchantProductDetail, MerchantProductImage, MerchantProductListItem, MerchantProductSku,
-    MerchantProductSpecValue, OffShelfProductRequest, OffShelfProductResponse,
-    PublishProductRequest, PublishProductResponse, UploadProductImageRequest,
-    UploadProductImageResponse, catalog_service_server::CatalogService,
+    GetPublicProductRequest, GetPublicProductResponse, ListMerchantProductsRequest,
+    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
+    MerchantProductAttribute, MerchantProductDetail, MerchantProductImage, MerchantProductListItem,
+    MerchantProductSku, MerchantProductSpecValue, OffShelfProductRequest, OffShelfProductResponse,
+    PublicProductAttribute, PublicProductDetail, PublicProductImage, PublicProductListItem,
+    PublicProductSku, PublicProductSpecValue, PublishProductRequest, PublishProductResponse,
+    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::model::sea_orm_active_enums::{AttributeInputType, ProductStatus, SkuStatus};
 use crate::service::cover;
 use crate::service::error::ServiceError;
 use crate::service::product::{
     self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
-    CreateProductSkuInput, ListProductsInput, ProductDetail,
+    CreateProductSkuInput, ListProductsInput, ListPublicProductsInput, ProductDetail,
+    PublicProductDetail as PublicProductDetailData,
 };
 use crate::state::CatalogState;
 use media::MediaStore;
@@ -167,6 +170,84 @@ impl CatalogService for CatalogState {
             })),
             Err(err) => match to_business_status(&err) {
                 Some(status) => Ok(Response::new(GetMerchantProductResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn list_public_products(
+        &self,
+        request: Request<ListPublicProductsRequest>,
+    ) -> Result<Response<ListPublicProductsResponse>, Status> {
+        let input = request.into_inner();
+        tracing::info!(
+            category_id = %input.category_id,
+            page = input.page,
+            page_size = input.page_size,
+            "查询公开商品列表"
+        );
+
+        let result = product::list_public_products(
+            &self.db,
+            ListPublicProductsInput {
+                category_id: non_empty(input.category_id),
+                page: input.page,
+                page_size: input.page_size,
+            },
+        )
+        .await;
+
+        match result {
+            Ok(list) => Ok(Response::new(ListPublicProductsResponse {
+                status: Some(ok_status()),
+                items: list
+                    .items
+                    .into_iter()
+                    .map(|item| PublicProductListItem {
+                        id: item.id.to_string(),
+                        name: item.name,
+                        subtitle: item.subtitle.unwrap_or_default(),
+                        cover_image_url: item
+                            .cover_image_key
+                            .map(|key| self.media.public_url(&key))
+                            .unwrap_or_default(),
+                        min_price_cents: item.min_price_cents,
+                        max_price_cents: item.max_price_cents,
+                    })
+                    .collect(),
+                total: list.total as i64,
+                page: list.page as i32,
+                page_size: list.page_size as i32,
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(ListPublicProductsResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn get_public_product(
+        &self,
+        request: Request<GetPublicProductRequest>,
+    ) -> Result<Response<GetPublicProductResponse>, Status> {
+        let input = request.into_inner();
+        tracing::info!(product_id = %input.product_id, "查询公开商品详情");
+
+        let result = product::get_public_product(&self.db, &input.product_id).await;
+
+        match result {
+            Ok(detail) => Ok(Response::new(GetPublicProductResponse {
+                status: Some(ok_status()),
+                product: Some(to_public_product_detail(self.media.as_ref(), detail)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(GetPublicProductResponse {
                     status: Some(status),
                     ..Default::default()
                 })),
@@ -412,6 +493,60 @@ fn to_product_detail(media: &MediaStore, detail: ProductDetail) -> MerchantProdu
                 attribute_id: attribute.attribute_id.to_string(),
                 name: attribute.name,
                 input_type: attribute_input_type_label(attribute.input_type).to_owned(),
+                value: attribute.value,
+            })
+            .collect(),
+        created_at: product.created_at.to_rfc3339(),
+        updated_at: product.updated_at.to_rfc3339(),
+    }
+}
+
+fn to_public_product_detail(
+    media: &MediaStore,
+    detail: PublicProductDetailData,
+) -> PublicProductDetail {
+    let product = detail.product;
+
+    PublicProductDetail {
+        id: product.id.to_string(),
+        shop_id: product.shop_id.to_string(),
+        category_id: product.category_id.to_string(),
+        category_name: detail.category_name,
+        name: product.name,
+        subtitle: product.subtitle.unwrap_or_default(),
+        description: product.description.unwrap_or_default(),
+        images: detail
+            .images
+            .into_iter()
+            .map(|image| PublicProductImage {
+                image_url: media.public_url(&image.image_key),
+                image_key: image.image_key,
+                sort_order: image.sort_order,
+                is_cover: image.is_cover,
+            })
+            .collect(),
+        skus: detail
+            .skus
+            .into_iter()
+            .map(|sku| PublicProductSku {
+                id: sku.id.to_string(),
+                spec_values: sku
+                    .spec_values
+                    .into_iter()
+                    .map(|spec| PublicProductSpecValue {
+                        group_name: spec.group_name,
+                        value: spec.value,
+                    })
+                    .collect(),
+                price_cents: sku.price_cents,
+                original_price_cents: sku.original_price_cents,
+            })
+            .collect(),
+        attributes: detail
+            .attributes
+            .into_iter()
+            .map(|attribute| PublicProductAttribute {
+                name: attribute.name,
                 value: attribute.value,
             })
             .collect(),
