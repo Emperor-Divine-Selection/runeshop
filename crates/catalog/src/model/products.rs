@@ -44,6 +44,14 @@ pub enum Relation {
     ProductImages,
     #[sea_orm(has_many = "super::product_skus::Entity")]
     ProductSkus,
+    #[sea_orm(
+        belongs_to = "super::shop_visibility::Entity",
+        from = "Column::ShopId",
+        to = "super::shop_visibility::Column::ShopId",
+        on_update = "NoAction",
+        on_delete = "NoAction"
+    )]
+    ShopVisibility,
 }
 
 impl Related<super::brands::Entity> for Entity {
@@ -73,6 +81,12 @@ impl Related<super::product_images::Entity> for Entity {
 impl Related<super::product_skus::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::ProductSkus.def()
+    }
+}
+
+impl Related<super::shop_visibility::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::ShopVisibility.def()
     }
 }
 

@@ -1,13 +1,14 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, JoinType,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
 };
 use uuid::Uuid;
 
 use crate::model::prelude::Products;
-use crate::model::products::{ActiveModel, Column, Model};
+use crate::model::products::{ActiveModel, Column, Model, Relation};
 use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::model::shop_visibility::Column as ShopVisibilityColumn;
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -125,8 +126,10 @@ pub async fn list_public<C: ConnectionTrait>(
 
     let offset = (page - 1) * page_size;
     Ok(Products::find()
+        .join(JoinType::LeftJoin, Relation::ShopVisibility.def())
         .filter(Column::Status.eq(ProductStatus::OnSale))
         .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
+        .filter(visible_shop_condition())
         .order_by_desc(Column::CreatedAt)
         .order_by_desc(Column::Id)
         .offset(offset)
@@ -144,8 +147,10 @@ pub async fn count_public<C: ConnectionTrait>(
     }
 
     Ok(Products::find()
+        .join(JoinType::LeftJoin, Relation::ShopVisibility.def())
         .filter(Column::Status.eq(ProductStatus::OnSale))
         .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
+        .filter(visible_shop_condition())
         .count(db)
         .await?)
 }
@@ -159,4 +164,11 @@ pub async fn find_public_by_id<C: ConnectionTrait>(
         .filter(Column::Status.eq(ProductStatus::OnSale))
         .one(db)
         .await?)
+}
+
+/// 没有投影行 = 还没收到冻结事件，按 active 处理（fail-open）。
+fn visible_shop_condition() -> Condition {
+    Condition::any()
+        .add(ShopVisibilityColumn::Status.is_null())
+        .add(ShopVisibilityColumn::Status.eq("active"))
 }
