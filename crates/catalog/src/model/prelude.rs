@@ -8,6 +8,7 @@ pub use super::product_attribute_values::Entity as ProductAttributeValues;
 pub use super::product_images::Entity as ProductImages;
 pub use super::product_skus::Entity as ProductSkus;
 pub use super::products::Entity as Products;
+pub use super::shop_visibility::Entity as ShopVisibility;
 pub use super::sku_spec_values::Entity as SkuSpecValues;
 pub use super::spec_groups::Entity as SpecGroups;
 pub use super::spec_values::Entity as SpecValues;

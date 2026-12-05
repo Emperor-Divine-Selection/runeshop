@@ -6,6 +6,7 @@ pub mod product;
 pub mod product_attribute_value;
 pub mod product_image;
 pub mod product_sku;
+pub mod shop_visibility;
 pub mod sku_spec_value;
 pub mod spec_group;
 pub mod spec_value;

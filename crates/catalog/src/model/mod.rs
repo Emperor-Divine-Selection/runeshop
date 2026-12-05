@@ -11,6 +11,7 @@ pub mod product_images;
 pub mod product_skus;
 pub mod products;
 pub mod sea_orm_active_enums;
+pub mod shop_visibility;
 pub mod sku_spec_values;
 pub mod spec_groups;
 pub mod spec_values;
