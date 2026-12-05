@@ -2,13 +2,17 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use super::{
-    BusinessStatus, CreateProductRequest, CreateProductResponse, UploadProductCoverRequest,
-    UploadProductCoverResponse, catalog_service_server::CatalogService,
+    BusinessStatus, CreateProductAttribute, CreateProductImage, CreateProductRequest,
+    CreateProductResponse, CreateProductSku, UploadProductImageRequest, UploadProductImageResponse,
+    catalog_service_server::CatalogService,
 };
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::service::cover;
 use crate::service::error::ServiceError;
-use crate::service::product::{self, CreateProductInput};
+use crate::service::product::{
+    self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
+    CreateProductSkuInput,
+};
 use crate::state::CatalogState;
 
 #[tonic::async_trait]
@@ -34,6 +38,13 @@ impl CatalogService for CatalogState {
                 name: input.name,
                 subtitle: non_empty(input.subtitle),
                 description: non_empty(input.description),
+                images: input.images.into_iter().map(to_image_input).collect(),
+                skus: input.skus.into_iter().map(to_sku_input).collect(),
+                attributes: input
+                    .attributes
+                    .into_iter()
+                    .map(to_attribute_input)
+                    .collect(),
             },
         )
         .await;
@@ -64,34 +75,59 @@ impl CatalogService for CatalogState {
             },
         }
     }
-    async fn upload_product_cover(
+    async fn upload_product_image(
         &self,
-        request: Request<UploadProductCoverRequest>,
-    ) -> Result<Response<UploadProductCoverResponse>, Status> {
+        request: Request<UploadProductImageRequest>,
+    ) -> Result<Response<UploadProductImageResponse>, Status> {
         let metadata = request.metadata();
         let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
         let merchant_id =
             required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
 
         let input = request.into_inner();
-        tracing::info!(%shop_id, %merchant_id, "上传商品封面");
+        tracing::info!(%shop_id, %merchant_id, "上传商品图片");
 
         let result = cover::upload_cover(self.media.as_ref(), shop_id, input.image).await;
 
         match result {
-            Ok((key, url)) => Ok(Response::new(UploadProductCoverResponse {
+            Ok((key, url)) => Ok(Response::new(UploadProductImageResponse {
                 status: Some(ok_status()),
-                cover_image_key: key,
-                cover_image_url: url,
+                image_key: key,
+                image_url: url,
             })),
             Err(err) => match to_business_status(&err) {
-                Some(status) => Ok(Response::new(UploadProductCoverResponse {
+                Some(status) => Ok(Response::new(UploadProductImageResponse {
                     status: Some(status),
                     ..Default::default()
                 })),
                 None => Err(to_transport_status(err)),
             },
         }
+    }
+}
+
+fn to_image_input(image: CreateProductImage) -> CreateProductImageInput {
+    CreateProductImageInput {
+        image_key: image.image_key,
+        sort_order: image.sort_order,
+        is_cover: image.is_cover,
+    }
+}
+
+fn to_sku_input(sku: CreateProductSku) -> CreateProductSkuInput {
+    CreateProductSkuInput {
+        sku_code: non_empty(sku.sku_code),
+        spec_value_ids: sku.spec_value_ids,
+        price_cents: sku.price_cents,
+        original_price_cents: sku.original_price_cents,
+    }
+}
+
+fn to_attribute_input(attribute: CreateProductAttribute) -> CreateProductAttributeInput {
+    CreateProductAttributeInput {
+        attribute_id: attribute.attribute_id,
+        option_id: non_empty(attribute.option_id),
+        value_text: non_empty(attribute.value_text),
     }
 }
 

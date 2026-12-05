@@ -31,8 +31,8 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 )),
         )
         .route(
-            "/merchant/products/cover",
-            post(merchant::upload_product_cover)
+            "/merchant/products/images",
+            post(merchant::upload_product_image)
                 .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
                 .route_layer(middleware::from_fn_with_state(
                     (state.clone(), PRODUCT_MANAGE),

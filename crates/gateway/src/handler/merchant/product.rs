@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use tonic::metadata::MetadataValue;
 
 use crate::{
-    grpc::catalog::{CreateProductRequest, UploadProductCoverRequest},
+    grpc::catalog::{
+        CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductSku,
+        UploadProductImageRequest,
+    },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
     state::GatewayState,
@@ -22,6 +25,41 @@ pub struct CreateProductBody {
     pub subtitle: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub images: Vec<CreateProductImageBody>,
+    #[serde(default)]
+    pub skus: Vec<CreateProductSkuBody>,
+    #[serde(default)]
+    pub attributes: Vec<CreateProductAttributeBody>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateProductImageBody {
+    pub image_key: String,
+    #[serde(default)]
+    pub sort_order: i32,
+    #[serde(default)]
+    pub is_cover: bool,
+}
+
+#[derive(Deserialize)]
+pub struct CreateProductSkuBody {
+    #[serde(default)]
+    pub sku_code: Option<String>,
+    #[serde(default)]
+    pub spec_value_ids: Vec<String>,
+    pub price_cents: i32,
+    #[serde(default)]
+    pub original_price_cents: Option<i32>,
+}
+
+#[derive(Deserialize)]
+pub struct CreateProductAttributeBody {
+    pub attribute_id: String,
+    #[serde(default)]
+    pub option_id: Option<String>,
+    #[serde(default)]
+    pub value_text: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -71,6 +109,34 @@ pub async fn create_product(
         name: body.name,
         subtitle: body.subtitle.unwrap_or_default(),
         description: body.description.unwrap_or_default(),
+        images: body
+            .images
+            .into_iter()
+            .map(|image| CreateProductImage {
+                image_key: image.image_key,
+                sort_order: image.sort_order,
+                is_cover: image.is_cover,
+            })
+            .collect(),
+        skus: body
+            .skus
+            .into_iter()
+            .map(|sku| CreateProductSku {
+                sku_code: sku.sku_code.unwrap_or_default(),
+                spec_value_ids: sku.spec_value_ids,
+                price_cents: sku.price_cents,
+                original_price_cents: sku.original_price_cents,
+            })
+            .collect(),
+        attributes: body
+            .attributes
+            .into_iter()
+            .map(|attribute| CreateProductAttribute {
+                attribute_id: attribute.attribute_id,
+                option_id: attribute.option_id.unwrap_or_default(),
+                value_text: attribute.value_text.unwrap_or_default(),
+            })
+            .collect(),
     });
 
     let shop_id = MetadataValue::try_from(merchant.shop_id.as_str())
@@ -115,17 +181,17 @@ pub async fn create_product(
 }
 
 #[derive(Serialize)]
-pub struct ProductCoverReply {
-    pub cover_image_key: String,
-    pub cover_image_url: String,
+pub struct ProductImageReply {
+    pub image_key: String,
+    pub image_url: String,
 }
 
-/// 上传商品封面：先拿 key / url，再把它传给创建商品接口。
-pub async fn upload_product_cover(
+/// 上传商品图片：先拿 key / url，再把它放进创建商品的 images 列表。
+pub async fn upload_product_image(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
     ApiBytes(bytes): ApiBytes,
-) -> Result<Envelope<ProductCoverReply>, ApiError> {
+) -> Result<Envelope<ProductImageReply>, ApiError> {
     let mut identity = state.identity.clone();
 
     let merchant = identity
@@ -144,7 +210,7 @@ pub async fn upload_product_cover(
         return Ok(Envelope::business(status));
     }
 
-    let mut request = tonic::Request::new(UploadProductCoverRequest {
+    let mut request = tonic::Request::new(UploadProductImageRequest {
         image: bytes.to_vec(),
     });
 
@@ -161,7 +227,7 @@ pub async fn upload_product_cover(
         .insert(common::metadata::MERCHANT_ID, merchant_id);
 
     let mut catalog = state.catalog.clone();
-    let reply = catalog.upload_product_cover(request).await?.into_inner();
+    let reply = catalog.upload_product_image(request).await?.into_inner();
 
     let Some(status) = reply.status else {
         return Err(ApiError::internal(
@@ -175,8 +241,8 @@ pub async fn upload_product_cover(
         }));
     }
 
-    Ok(Envelope::ok(ProductCoverReply {
-        cover_image_key: reply.cover_image_key,
-        cover_image_url: reply.cover_image_url,
+    Ok(Envelope::ok(ProductImageReply {
+        image_key: reply.image_key,
+        image_url: reply.image_url,
     }))
 }

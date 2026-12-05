@@ -13,7 +13,7 @@ message BusinessStatus {
 service CatalogService {
   // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
-  rpc UploadProductCover(UploadProductCoverRequest) returns (UploadProductCoverResponse);
+  rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
 }
 
 message CreateProductRequest {
@@ -22,6 +22,28 @@ message CreateProductRequest {
   string name        = 3;
   string subtitle    = 4; // 可空
   string description = 5; // 可空
+  repeated CreateProductImage     images     = 6;
+  repeated CreateProductSku       skus       = 7;
+  repeated CreateProductAttribute attributes = 8;
+}
+
+message CreateProductImage {
+  string image_key  = 1;
+  int32  sort_order = 2;
+  bool   is_cover   = 3;
+}
+
+message CreateProductSku {
+  string          sku_code             = 1; // 可空
+  repeated string spec_value_ids       = 2;
+  int32           price_cents          = 3;
+  optional int32  original_price_cents = 4; // 可空
+}
+
+message CreateProductAttribute {
+  string attribute_id = 1;
+  string option_id    = 2; // select 用，可空
+  string value_text   = 3; // text / number 用，可空
 }
 
 message CreateProductResponse {
@@ -38,12 +60,12 @@ message CreateProductResponse {
   string         updated_at     = 11;
 }
 
-message UploadProductCoverRequest {
+message UploadProductImageRequest {
   bytes image = 1;
 }
 
-message UploadProductCoverResponse {
-  BusinessStatus status          = 1;
-  string         cover_image_key = 2;
-  string         cover_image_url = 3;
+message UploadProductImageResponse {
+  BusinessStatus status    = 1;
+  string         image_key = 2;
+  string         image_url = 3;
 }

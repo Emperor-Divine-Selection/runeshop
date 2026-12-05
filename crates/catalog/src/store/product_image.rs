@@ -1,0 +1,40 @@
+use sea_orm::ActiveValue::Set;
+use sea_orm::{ConnectionTrait, EntityTrait};
+use uuid::Uuid;
+
+use crate::model::prelude::ProductImages;
+use crate::model::product_images::ActiveModel;
+use crate::store::error::StoreError;
+
+#[derive(Debug)]
+pub struct NewProductImage {
+    pub id: Uuid,
+    pub product_id: Uuid,
+    pub image_key: String,
+    pub sort_order: i32,
+    pub is_cover: bool,
+}
+
+pub async fn create_many<C: ConnectionTrait>(
+    db: &C,
+    images: Vec<NewProductImage>,
+) -> Result<(), StoreError> {
+    if images.is_empty() {
+        return Ok(());
+    }
+
+    let models = images
+        .into_iter()
+        .map(|image| ActiveModel {
+            id: Set(image.id),
+            product_id: Set(image.product_id),
+            image_key: Set(image.image_key),
+            sort_order: Set(image.sort_order),
+            is_cover: Set(image.is_cover),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+
+    ProductImages::insert_many(models).exec(db).await?;
+    Ok(())
+}
