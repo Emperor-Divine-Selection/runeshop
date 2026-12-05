@@ -15,6 +15,7 @@ mod m20261204_160900_create_attribute_definitions;
 mod m20261204_161000_create_attribute_options;
 mod m20261204_161100_create_product_attribute_values;
 mod m20261206_090000_create_shop_visibility;
+mod m20261206_100000_categories_name_ci;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -33,6 +34,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261204_161000_create_attribute_options::Migration),
             Box::new(m20261204_161100_create_product_attribute_values::Migration),
             Box::new(m20261206_090000_create_shop_visibility::Migration),
+            Box::new(m20261206_100000_categories_name_ci::Migration),
         ]
     }
 }
