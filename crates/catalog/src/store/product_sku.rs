@@ -1,9 +1,12 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, EntityTrait, FromQueryResult, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
+};
 use uuid::Uuid;
 
 use crate::model::prelude::ProductSkus;
-use crate::model::product_skus::{ActiveModel, Column};
+use crate::model::product_skus::{ActiveModel, Column, Model};
 use crate::model::sea_orm_active_enums::SkuStatus;
 use crate::store::error::StoreError;
 
@@ -51,5 +54,46 @@ pub async fn count_by_product<C: ConnectionTrait>(
     Ok(ProductSkus::find()
         .filter(Column::ProductId.eq(product_id))
         .count(db)
+        .await?)
+}
+
+#[derive(Debug, FromQueryResult)]
+pub struct SkuAggregate {
+    pub product_id: Uuid,
+    pub min_price_cents: i32,
+    pub max_price_cents: i32,
+    pub sku_count: i64,
+}
+
+pub async fn aggregate_by_product_ids<C: ConnectionTrait>(
+    db: &C,
+    product_ids: &[Uuid],
+) -> Result<Vec<SkuAggregate>, StoreError> {
+    if product_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(ProductSkus::find()
+        .select_only()
+        .column(Column::ProductId)
+        .column_as(Column::PriceCents.min(), "min_price_cents")
+        .column_as(Column::PriceCents.max(), "max_price_cents")
+        .column_as(Column::Id.count(), "sku_count")
+        .filter(Column::ProductId.is_in(product_ids.iter().copied()))
+        .group_by(Column::ProductId)
+        .into_model::<SkuAggregate>()
+        .all(db)
+        .await?)
+}
+
+pub async fn find_by_product<C: ConnectionTrait>(
+    db: &C,
+    product_id: Uuid,
+) -> Result<Vec<Model>, StoreError> {
+    Ok(ProductSkus::find()
+        .filter(Column::ProductId.eq(product_id))
+        .order_by_asc(Column::CreatedAt)
+        .order_by_asc(Column::Id)
+        .all(db)
         .await?)
 }

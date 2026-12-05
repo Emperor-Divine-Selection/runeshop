@@ -3,18 +3,22 @@ use uuid::Uuid;
 
 use super::{
     BusinessStatus, CreateProductAttribute, CreateProductImage, CreateProductRequest,
-    CreateProductResponse, CreateProductSku, OffShelfProductRequest, OffShelfProductResponse,
+    CreateProductResponse, CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductAttribute,
+    MerchantProductDetail, MerchantProductImage, MerchantProductListItem, MerchantProductSku,
+    MerchantProductSpecValue, OffShelfProductRequest, OffShelfProductResponse,
     PublishProductRequest, PublishProductResponse, UploadProductImageRequest,
     UploadProductImageResponse, catalog_service_server::CatalogService,
 };
-use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::model::sea_orm_active_enums::{AttributeInputType, ProductStatus, SkuStatus};
 use crate::service::cover;
 use crate::service::error::ServiceError;
 use crate::service::product::{
     self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
-    CreateProductSkuInput,
+    CreateProductSkuInput, ListProductsInput, ProductDetail,
 };
 use crate::state::CatalogState;
+use media::MediaStore;
 
 #[tonic::async_trait]
 impl CatalogService for CatalogState {
@@ -76,6 +80,101 @@ impl CatalogService for CatalogState {
             },
         }
     }
+    async fn list_merchant_products(
+        &self,
+        request: Request<ListMerchantProductsRequest>,
+    ) -> Result<Response<ListMerchantProductsResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(
+            %shop_id,
+            %merchant_id,
+            status = %input.status,
+            page = input.page,
+            page_size = input.page_size,
+            "查询商品列表"
+        );
+
+        let result = product::list_products(
+            &self.db,
+            shop_id,
+            ListProductsInput {
+                status: non_empty(input.status),
+                page: input.page,
+                page_size: input.page_size,
+            },
+        )
+        .await;
+
+        match result {
+            Ok(list) => Ok(Response::new(ListMerchantProductsResponse {
+                status: Some(ok_status()),
+                items: list
+                    .items
+                    .into_iter()
+                    .map(|item| MerchantProductListItem {
+                        id: item.id.to_string(),
+                        name: item.name,
+                        subtitle: item.subtitle.unwrap_or_default(),
+                        product_status: product_status_label(item.status).to_owned(),
+                        cover_image_url: item
+                            .cover_image_key
+                            .map(|key| self.media.public_url(&key))
+                            .unwrap_or_default(),
+                        min_price_cents: item.min_price_cents,
+                        max_price_cents: item.max_price_cents,
+                        sku_count: item.sku_count,
+                        created_at: item.created_at.to_rfc3339(),
+                        updated_at: item.updated_at.to_rfc3339(),
+                    })
+                    .collect(),
+                total: list.total as i64,
+                page: list.page as i32,
+                page_size: list.page_size as i32,
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(ListMerchantProductsResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn get_merchant_product(
+        &self,
+        request: Request<GetMerchantProductRequest>,
+    ) -> Result<Response<GetMerchantProductResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "查询商品详情");
+
+        let result = product::get_product(&self.db, shop_id, &input.product_id).await;
+
+        match result {
+            Ok(detail) => Ok(Response::new(GetMerchantProductResponse {
+                status: Some(ok_status()),
+                product: Some(to_product_detail(self.media.as_ref(), detail)),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(GetMerchantProductResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
     async fn publish_product(
         &self,
         request: Request<PublishProductRequest>,
@@ -240,5 +339,83 @@ fn product_status_label(status: ProductStatus) -> &'static str {
         ProductStatus::Draft => "draft",
         ProductStatus::OnSale => "on_sale",
         ProductStatus::OffShelf => "off_shelf",
+    }
+}
+
+fn sku_status_label(status: SkuStatus) -> &'static str {
+    match status {
+        SkuStatus::OnSale => "on_sale",
+        SkuStatus::OffShelf => "off_shelf",
+    }
+}
+
+fn attribute_input_type_label(input_type: AttributeInputType) -> &'static str {
+    match input_type {
+        AttributeInputType::Text => "text",
+        AttributeInputType::Number => "number",
+        AttributeInputType::Select => "select",
+    }
+}
+
+fn to_product_detail(media: &MediaStore, detail: ProductDetail) -> MerchantProductDetail {
+    let product = detail.product;
+
+    MerchantProductDetail {
+        id: product.id.to_string(),
+        shop_id: product.shop_id.to_string(),
+        category_id: product.category_id.to_string(),
+        category_name: detail.category_name,
+        brand_id: product
+            .brand_id
+            .map(|id| id.to_string())
+            .unwrap_or_default(),
+        brand_name: detail.brand_name.unwrap_or_default(),
+        name: product.name,
+        subtitle: product.subtitle.unwrap_or_default(),
+        description: product.description.unwrap_or_default(),
+        product_status: product_status_label(product.status).to_owned(),
+        images: detail
+            .images
+            .into_iter()
+            .map(|image| MerchantProductImage {
+                image_url: media.public_url(&image.image_key),
+                image_key: image.image_key,
+                sort_order: image.sort_order,
+                is_cover: image.is_cover,
+            })
+            .collect(),
+        skus: detail
+            .skus
+            .into_iter()
+            .map(|sku| MerchantProductSku {
+                id: sku.id.to_string(),
+                sku_code: sku.sku_code.unwrap_or_default(),
+                spec_values: sku
+                    .spec_values
+                    .into_iter()
+                    .map(|spec| MerchantProductSpecValue {
+                        group_id: spec.group_id.to_string(),
+                        group_name: spec.group_name,
+                        value_id: spec.value_id.to_string(),
+                        value: spec.value,
+                    })
+                    .collect(),
+                price_cents: sku.price_cents,
+                original_price_cents: sku.original_price_cents,
+                sku_status: sku_status_label(sku.status).to_owned(),
+            })
+            .collect(),
+        attributes: detail
+            .attributes
+            .into_iter()
+            .map(|attribute| MerchantProductAttribute {
+                attribute_id: attribute.attribute_id.to_string(),
+                name: attribute.name,
+                input_type: attribute_input_type_label(attribute.input_type).to_owned(),
+                value: attribute.value,
+            })
+            .collect(),
+        created_at: product.created_at.to_rfc3339(),
+        updated_at: product.updated_at.to_rfc3339(),
     }
 }

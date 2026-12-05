@@ -1,6 +1,7 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
 };
 use uuid::Uuid;
 
@@ -64,4 +65,50 @@ pub async fn update_status<C: ConnectionTrait>(
     }
     .update(db)
     .await?)
+}
+
+pub async fn find_by_id_and_shop<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    shop_id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Products::find()
+        .filter(Column::Id.eq(id))
+        .filter(Column::ShopId.eq(shop_id))
+        .one(db)
+        .await?)
+}
+
+pub async fn list<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    status: Option<ProductStatus>,
+    page: u64,
+    page_size: u64,
+) -> Result<Vec<Model>, StoreError> {
+    let mut query = Products::find().filter(Column::ShopId.eq(shop_id));
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+
+    let offset = (page - 1) * page_size;
+    Ok(query
+        .order_by_desc(Column::UpdatedAt)
+        .order_by_desc(Column::Id)
+        .offset(offset)
+        .limit(page_size)
+        .all(db)
+        .await?)
+}
+
+pub async fn count<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    status: Option<ProductStatus>,
+) -> Result<u64, StoreError> {
+    let mut query = Products::find().filter(Column::ShopId.eq(shop_id));
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+    Ok(query.count(db).await?)
 }

@@ -1,9 +1,9 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ConnectionTrait, EntityTrait};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::model::prelude::SkuSpecValues;
-use crate::model::sku_spec_values::ActiveModel;
+use crate::model::sku_spec_values::{ActiveModel, Column, Model};
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -33,4 +33,17 @@ pub async fn create_many<C: ConnectionTrait>(
 
     SkuSpecValues::insert_many(models).exec(db).await?;
     Ok(())
+}
+
+pub async fn find_by_sku_ids<C: ConnectionTrait>(
+    db: &C,
+    sku_ids: &[Uuid],
+) -> Result<Vec<Model>, StoreError> {
+    if sku_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(SkuSpecValues::find()
+        .filter(Column::SkuId.is_in(sku_ids.iter().copied()))
+        .all(db)
+        .await?)
 }

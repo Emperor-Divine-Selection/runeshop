@@ -49,3 +49,17 @@ pub async fn find_by_product<C: ConnectionTrait>(
         .all(db)
         .await?)
 }
+
+pub async fn find_covers_by_product_ids<C: ConnectionTrait>(
+    db: &C,
+    product_ids: &[Uuid],
+) -> Result<Vec<Model>, StoreError> {
+    if product_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(ProductImages::find()
+        .filter(Column::ProductId.is_in(product_ids.iter().copied()))
+        .filter(Column::IsCover.eq(true))
+        .all(db)
+        .await?)
+}

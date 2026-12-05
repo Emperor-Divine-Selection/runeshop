@@ -13,6 +13,8 @@ message BusinessStatus {
 service CatalogService {
   // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  rpc ListMerchantProducts(ListMerchantProductsRequest) returns (ListMerchantProductsResponse);
+  rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
   rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
@@ -90,4 +92,88 @@ message OffShelfProductResponse {
   BusinessStatus status         = 1;
   string         id             = 2;
   string         product_status = 3;
+}
+
+message ListMerchantProductsRequest {
+  string status    = 1; // 空 = 全部
+  int32  page      = 2;
+  int32  page_size = 3;
+}
+
+message ListMerchantProductsResponse {
+  BusinessStatus status         = 1;
+  repeated MerchantProductListItem items = 2;
+  int64          total          = 3;
+  int32          page           = 4;
+  int32          page_size      = 5;
+}
+
+message MerchantProductListItem {
+  string id              = 1;
+  string name            = 2;
+  string subtitle        = 3;
+  string product_status  = 4;
+  string cover_image_url = 5;
+  int32  min_price_cents = 6;
+  int32  max_price_cents = 7;
+  int64  sku_count       = 8;
+  string created_at      = 9;
+  string updated_at      = 10;
+}
+
+message GetMerchantProductRequest {
+  string product_id = 1;
+}
+
+message GetMerchantProductResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message MerchantProductDetail {
+  string id             = 1;
+  string shop_id        = 2;
+  string category_id    = 3;
+  string category_name  = 4;
+  string brand_id       = 5;
+  string brand_name     = 6;
+  string name           = 7;
+  string subtitle       = 8;
+  string description    = 9;
+  string product_status = 10;
+  repeated MerchantProductImage     images     = 11;
+  repeated MerchantProductSku       skus       = 12;
+  repeated MerchantProductAttribute attributes = 13;
+  string created_at     = 14;
+  string updated_at     = 15;
+}
+
+message MerchantProductImage {
+  string image_key  = 1;
+  string image_url  = 2;
+  int32  sort_order = 3;
+  bool   is_cover   = 4;
+}
+
+message MerchantProductSku {
+  string id                       = 1;
+  string sku_code                 = 2;
+  repeated MerchantProductSpecValue spec_values = 3;
+  int32  price_cents              = 4;
+  optional int32 original_price_cents = 5;
+  string sku_status               = 6;
+}
+
+message MerchantProductSpecValue {
+  string group_id   = 1;
+  string group_name = 2;
+  string value_id   = 3;
+  string value      = 4;
+}
+
+message MerchantProductAttribute {
+  string attribute_id = 1;
+  string name         = 2;
+  string input_type   = 3;
+  string value        = 4;
 }

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use sea_orm::entity::prelude::DateTimeWithTimeZone;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
@@ -13,7 +14,7 @@ use crate::store::product_attribute_value::{self, NewProductAttributeValue};
 use crate::store::product_image::{self, NewProductImage};
 use crate::store::product_sku::{self, NewProductSku};
 use crate::store::sku_spec_value::{self, NewSkuSpecValue};
-use crate::store::{attribute, brand, category, spec_value};
+use crate::store::{attribute, brand, category, spec_group, spec_value};
 
 const MAX_NAME_CHARS: usize = 255;
 const MAX_SUBTITLE_CHARS: usize = 255;
@@ -52,6 +53,79 @@ pub struct CreateProductAttributeInput {
     pub attribute_id: String,
     pub option_id: Option<String>,
     pub value_text: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct ListProductsInput {
+    pub status: Option<String>,
+    pub page: i32,
+    pub page_size: i32,
+}
+
+#[derive(Debug)]
+pub struct ProductList {
+    pub items: Vec<ProductListItem>,
+    pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+#[derive(Debug)]
+pub struct ProductListItem {
+    pub id: Uuid,
+    pub name: String,
+    pub subtitle: Option<String>,
+    pub status: ProductStatus,
+    pub cover_image_key: Option<String>,
+    pub min_price_cents: i32,
+    pub max_price_cents: i32,
+    pub sku_count: i64,
+    pub created_at: DateTimeWithTimeZone,
+    pub updated_at: DateTimeWithTimeZone,
+}
+
+#[derive(Debug)]
+pub struct ProductDetail {
+    pub product: Model,
+    pub category_name: String,
+    pub brand_name: Option<String>,
+    pub images: Vec<ProductImageDetail>,
+    pub skus: Vec<ProductSkuDetail>,
+    pub attributes: Vec<ProductAttributeDetail>,
+}
+
+#[derive(Debug)]
+pub struct ProductImageDetail {
+    pub image_key: String,
+    pub sort_order: i32,
+    pub is_cover: bool,
+}
+
+#[derive(Debug)]
+pub struct ProductSkuDetail {
+    pub id: Uuid,
+    pub sku_code: Option<String>,
+    pub spec_values: Vec<ProductSpecValueDetail>,
+    pub price_cents: i32,
+    pub original_price_cents: Option<i32>,
+    pub status: SkuStatus,
+}
+
+#[derive(Debug)]
+pub struct ProductSpecValueDetail {
+    pub group_id: Uuid,
+    pub group_name: String,
+    pub value_id: Uuid,
+    pub value: String,
+}
+
+#[derive(Debug)]
+pub struct ProductAttributeDetail {
+    pub attribute_id: Uuid,
+    pub name: String,
+    pub input_type: AttributeInputType,
+    pub value: String,
+    pub sort_order: i32,
 }
 
 /// 创建商品：校验全部通过后，一个事务写完商品、图片、SKU、参数。
@@ -606,4 +680,263 @@ fn normalize_subtitle(raw: Option<String>) -> Result<Option<String>, ServiceErro
 fn normalize_optional(raw: Option<String>) -> Option<String> {
     raw.map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
+}
+
+pub async fn list_products(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    input: ListProductsInput,
+) -> Result<ProductList, ServiceError> {
+    let status = parse_product_status(input.status)?;
+    if input.page < 1 {
+        return Err(ServiceError::InvalidParams("页码必须大于 0".to_owned()));
+    }
+
+    let page = input.page as u64;
+    let page_size = normalize_page_size(input.page_size);
+
+    let products = product::list(db, shop_id, status.clone(), page, page_size).await?;
+    let total = product::count(db, shop_id, status).await?;
+
+    let product_ids = products
+        .iter()
+        .map(|product| product.id)
+        .collect::<Vec<_>>();
+    let covers = product_image::find_covers_by_product_ids(db, &product_ids).await?;
+    let aggregates = product_sku::aggregate_by_product_ids(db, &product_ids).await?;
+
+    let cover_map = covers
+        .into_iter()
+        .map(|image| (image.product_id, image.image_key))
+        .collect::<HashMap<_, _>>();
+    let aggregate_map = aggregates
+        .into_iter()
+        .map(|aggregate| (aggregate.product_id, aggregate))
+        .collect::<HashMap<_, _>>();
+
+    let items = products
+        .into_iter()
+        .map(|product| {
+            let aggregate = aggregate_map.get(&product.id);
+            ProductListItem {
+                id: product.id,
+                name: product.name,
+                subtitle: product.subtitle,
+                status: product.status,
+                cover_image_key: cover_map.get(&product.id).cloned(),
+                min_price_cents: aggregate.map(|item| item.min_price_cents).unwrap_or(0),
+                max_price_cents: aggregate.map(|item| item.max_price_cents).unwrap_or(0),
+                sku_count: aggregate.map(|item| item.sku_count).unwrap_or(0),
+                created_at: product.created_at,
+                updated_at: product.updated_at,
+            }
+        })
+        .collect();
+
+    Ok(ProductList {
+        items,
+        total,
+        page: page as u32,
+        page_size: page_size as u32,
+    })
+}
+
+pub async fn get_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let product = product::find_by_id_and_shop(db, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let category = category::find_by_id(db, product.category_id)
+        .await?
+        .ok_or_else(|| ServiceError::Internal("类目不存在".to_owned()))?;
+
+    let brand_name = match product.brand_id {
+        Some(brand_id) => Some(
+            brand::find_by_id(db, brand_id)
+                .await?
+                .ok_or_else(|| ServiceError::Internal("品牌不存在".to_owned()))?
+                .name,
+        ),
+        None => None,
+    };
+
+    let images = product_image::find_by_product(db, product.id)
+        .await?
+        .into_iter()
+        .map(|image| ProductImageDetail {
+            image_key: image.image_key,
+            sort_order: image.sort_order,
+            is_cover: image.is_cover,
+        })
+        .collect();
+
+    let skus = product_sku::find_by_product(db, product.id).await?;
+    let skus = build_sku_details(db, skus).await?;
+
+    let attribute_values = product_attribute_value::find_by_product(db, product.id).await?;
+    let attributes = build_attribute_details(db, product.category_id, attribute_values).await?;
+
+    Ok(ProductDetail {
+        product,
+        category_name: category.name,
+        brand_name,
+        images,
+        skus,
+        attributes,
+    })
+}
+
+async fn build_sku_details<C: ConnectionTrait>(
+    db: &C,
+    skus: Vec<crate::model::product_skus::Model>,
+) -> Result<Vec<ProductSkuDetail>, ServiceError> {
+    if skus.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let sku_ids = skus.iter().map(|sku| sku.id).collect::<Vec<_>>();
+    let links = sku_spec_value::find_by_sku_ids(db, &sku_ids).await?;
+
+    let value_ids = links
+        .iter()
+        .map(|link| link.spec_value_id)
+        .collect::<Vec<_>>();
+    let values = spec_value::find_by_ids(db, &value_ids).await?;
+    let value_map = values
+        .into_iter()
+        .map(|value| (value.id, value))
+        .collect::<HashMap<_, _>>();
+
+    let group_ids = links
+        .iter()
+        .map(|link| link.spec_group_id)
+        .collect::<Vec<_>>();
+    let groups = spec_group::find_by_ids(db, &group_ids).await?;
+    let group_map = groups
+        .into_iter()
+        .map(|group| (group.id, group))
+        .collect::<HashMap<_, _>>();
+
+    let mut specs_by_sku: HashMap<Uuid, Vec<(Uuid, Uuid)>> = HashMap::new();
+    for link in links {
+        specs_by_sku
+            .entry(link.sku_id)
+            .or_default()
+            .push((link.spec_group_id, link.spec_value_id));
+    }
+
+    let mut details = Vec::with_capacity(skus.len());
+    for sku in skus {
+        let mut spec_values = Vec::new();
+        if let Some(links) = specs_by_sku.get(&sku.id) {
+            for (group_id, value_id) in links {
+                let value = value_map
+                    .get(value_id)
+                    .ok_or_else(|| ServiceError::Internal("规格值不存在".to_owned()))?;
+                let group = group_map
+                    .get(group_id)
+                    .ok_or_else(|| ServiceError::Internal("规格组不存在".to_owned()))?;
+                spec_values.push(ProductSpecValueDetail {
+                    group_id: group.id,
+                    group_name: group.name.clone(),
+                    value_id: value.id,
+                    value: value.value.clone(),
+                });
+            }
+        }
+        spec_values.sort_by_key(|item| {
+            group_map
+                .get(&item.group_id)
+                .map(|group| group.sort_order)
+                .unwrap_or(0)
+        });
+
+        details.push(ProductSkuDetail {
+            id: sku.id,
+            sku_code: sku.sku_code,
+            spec_values,
+            price_cents: sku.price_cents,
+            original_price_cents: sku.original_price_cents,
+            status: sku.status,
+        });
+    }
+
+    Ok(details)
+}
+
+async fn build_attribute_details<C: ConnectionTrait>(
+    db: &C,
+    category_id: Uuid,
+    values: Vec<crate::model::product_attribute_values::Model>,
+) -> Result<Vec<ProductAttributeDetail>, ServiceError> {
+    if values.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let definitions = attribute::find_definitions_by_category(db, category_id).await?;
+    let definition_map = definitions
+        .into_iter()
+        .map(|definition| (definition.id, definition))
+        .collect::<HashMap<_, _>>();
+
+    let option_ids = values
+        .iter()
+        .filter_map(|value| value.option_id)
+        .collect::<Vec<_>>();
+    let options = attribute::find_options_by_ids(db, &option_ids).await?;
+    let option_map = options
+        .into_iter()
+        .map(|option| (option.id, option))
+        .collect::<HashMap<_, _>>();
+
+    let mut details = Vec::with_capacity(values.len());
+    for value in values {
+        let definition = definition_map
+            .get(&value.attribute_id)
+            .ok_or_else(|| ServiceError::Internal("参数定义不存在".to_owned()))?;
+
+        let display = match value.option_id {
+            Some(option_id) => option_map
+                .get(&option_id)
+                .map(|option| option.value.clone())
+                .ok_or_else(|| ServiceError::Internal("参数选项不存在".to_owned()))?,
+            None => value.value_text.unwrap_or_default(),
+        };
+
+        details.push(ProductAttributeDetail {
+            attribute_id: definition.id,
+            name: definition.name.clone(),
+            input_type: definition.input_type.clone(),
+            value: display,
+            sort_order: definition.sort_order,
+        });
+    }
+
+    details.sort_by_key(|detail| detail.sort_order);
+    Ok(details)
+}
+
+fn parse_product_status(raw: Option<String>) -> Result<Option<ProductStatus>, ServiceError> {
+    let Some(raw) = normalize_optional(raw) else {
+        return Ok(None);
+    };
+
+    match raw.as_str() {
+        "draft" => Ok(Some(ProductStatus::Draft)),
+        "on_sale" => Ok(Some(ProductStatus::OnSale)),
+        "off_shelf" => Ok(Some(ProductStatus::OffShelf)),
+        _ => Err(ServiceError::InvalidParams("状态值不正确".to_owned())),
+    }
+}
+
+fn normalize_page_size(page_size: i32) -> u64 {
+    if page_size <= 0 {
+        return 20;
+    }
+    page_size.min(100) as u64
 }
