@@ -1,6 +1,7 @@
 mod grpc;
 mod mailer;
 mod model;
+mod outbox;
 mod service;
 mod state;
 mod store;
@@ -73,6 +74,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let setup_tokens = SetupTokenStore::connect(&valkey_url, SETUP_TOKEN_TTL_SECONDS).await?;
     let login_attempts =
         LoginAttemptStore::connect(&valkey_url, LOGIN_FAILURE_WINDOW_SECONDS).await?;
+
+    let publisher_db = db.clone();
+    let publisher_valkey_url = valkey_url.clone();
+    tokio::spawn(async move {
+        outbox::run(publisher_db, publisher_valkey_url).await;
+    });
 
     // 配置缺失 / 拼错都在启动时失败；这里不会真正连 SMTP
     let smtp_host = config::required("SMTP_HOST")?;
