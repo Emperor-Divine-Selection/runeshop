@@ -526,3 +526,26 @@
       不能只 `PRIMARY KEY (id)`
     - 保留期用 `DROP TABLE <分区>`（瞬时、不产生 dead tuple），不要对大表做 `DELETE`
     - 分区维护要拿 `pg_advisory_xact_lock`；多副本启动时只让一个执行 DDL
+
+---
+
+137. **⚠️ Outbox 事件必须和业务写在同一事务（2026-12-06）**
+    - 先 `UPDATE shops` 再 `XADD`：数据库成功、Redis 失败 → 事件永久丢失；
+      Redis 成功、数据库回滚 → 幽灵事件
+    - 修法：`UPDATE shops + INSERT outbox_events` 在同一个数据库事务；
+      后台发布任务读 `published_at IS NULL` 的行，`XADD` 成功后再标记
+    - 至少一次投递；消费者用 `event_seq` + 条件 UPSERT 保证幂等
+
+138. **⚠️ `XREADGROUP ... BLOCK` 会和 redis-rs 响应超时打架（2026-12-06）**
+    - `ConnectionManager` 有默认响应超时；`BLOCK` 时间不小于它时，每次空轮询都报 `timed out`
+    - 本项目改为不 `BLOCK`，每 500ms 轮询；要长轮询就同步调大响应超时
+
+139. **⚠️ `XAUTOCLAIM` 的回复没有投递次数（2026-12-06）**
+    - `StreamAutoClaimReply.claimed` 里的 `StreamId.delivered_count` 是 `None`，
+      不能拿它判断死信
+    - 修法：`XPENDING <key> <group> - + <count>` 拿 `times_delivered`，
+      再 `XCLAIM` 取消息内容；达到上限写死信并 `XACK`
+
+140. **⚠️ `XACK` 不删消息（2026-12-06）**
+    - `XACK` 只从消费者组的 pending 列表划掉，消息仍在 stream 里
+    - 清理由 `XDEL` / `XTRIM` / `XADD MAXLEN` 负责；死信 stream 也需要单独清理

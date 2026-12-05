@@ -27,7 +27,7 @@
 | 基础设施 | **bucket** | 仓库里的一个抽屉；我们只有一个，叫 `media`。 |
 | 基础设施 | **object key** | 文件在抽屉里的路径，比如 `avatars/customer/{user_id}/{uuid}.png`；数据库只存这个路径，不存图片本身。 |
 | 基础设施 | **EXIF** | 照片里附带的拍摄信息（GPS、设备型号）；重新编码会丢掉它。 |
-| 基础设施 | **Valkey** | 一个存在内存里的小仓库，按「键 → 值」查数据；本项目用它放登录凭证。 |
+| 基础设施 | **Valkey** | 一个存在内存里的小仓库，按「键 → 值」查数据；本项目用它放登录凭证和事件流。 |
 | 基础设施 | **PostgreSQL / PG** | 我们用的数据库；一个实例里跑三个库。 |
 | 基础设施 | **migration** | 数据库结构变更脚本；建库、建表、加列都靠它。 |
 | 基础设施 | **partition** | 把一张大表按月切成小表；删旧数据时直接扔整块，不用一行行删。 |
@@ -69,7 +69,7 @@
 
 ---
 
-## 0. 当前状态（2026-12-04，先读这段）
+## 0. 当前状态（2026-12-06，先读这段）
 
 **能用了**
 
@@ -79,17 +79,26 @@
 - 登录成功审计：`login_audits` 按月分区，保留 6 个月
 - 媒体基础设施：Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除 / 公开 URL）
 - 三端头像：上传 / 替换 / 删除；`/me` 返回 `avatar_url`
-- catalog 商品创建：`POST /merchant/products`（owner 已验证）
-- catalog 商品封面：`POST /merchant/products/cover`
+- catalog 完整商品域：类目、品牌、SPU、图集、规格、SKU、价格、参数（12 张表）
+- 商品创建：`POST /merchant/products` + `POST /merchant/products/images`（图片 / SKU / 参数一个事务）
+- 商品上下架：`POST /merchant/products/{id}/publish|off-shelf`（幂等，上架前重新校验）
+- 商家端商品读：`GET /merchant/products`、`GET /merchant/products/{id}`
+- 顾客端商品读：`GET /products`、`GET /products/{id}`（只返回 on_sale，含店铺名聚合）
+- 店铺可见性投影：outbox → Redis Streams → catalog `shop_visibility` → 公开列表过滤
+- 异步可靠性：发布重试、消费者 pending 接管、死信 stream
+- identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
-- catalog 商品读；order
+- order：库存、下单、取消、支付
+- 店铺可见性投影对账（identity 全量重建）
+- operator 字典管理：类目 / 品牌 / 规格 / 参数
 - merchant 前端：设密页 `/setup?token=...`、登录页
+- storefront
 
-**下一步**：§16 第 5 项商品读。
+**下一步**：§16 第 6 项库存 + 读聚合；投影对账作为异步收尾。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -104,6 +113,9 @@
 | 12-04 | 三端头像上传 / 删除 + `/me` `avatar_url`；curl 验证顾客 / 商户 / 运营 |
 | 12-04 | catalog：`products` 表 + `CreateProduct` gRPC + `POST /merchant/products`（owner 验证） |
 | 12-04 | 商品封面上传：`POST /merchant/products/cover` + 创建商品带 `cover_image_key` |
+| 12-05 | catalog 完整商品域：12 张表、entity、完整创建、上下架、商家端读、顾客端读 |
+| 12-05 | identity：`set_updated_at` 函数 + 7 张表触发器 |
+| 12-06 | outbox + Redis Streams + `shop_visibility` 投影 + 公开列表过滤 + 重试/死信 |
 
 - 旧单体实现存档在 tag `legacy-monolith-20261111`（`5e6132e`）：
   `git fetch origin tag legacy-monolith-20261111 && git switch --detach legacy-monolith-20261111`
@@ -598,19 +610,57 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
-### 商品创建（2026-12-04 补）
+### 商品域（2026-12-06 补）
+
+**写**
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
-| `POST /merchant/products/cover` | merchant + `product.manage` | 原始图片字节，≤5 MB | `data:{cover_image_key,cover_image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
-| `POST /merchant/products` | merchant + `product.manage` | `{name, description?, cover_image_key?}` | `data:{id,shop_id,name,description,cover_image_key,status,created_at,updated_at}` | `1002` 未登录/冻结 / `1003` 空名或格式 / `1004` 同店重名 / `1005` 无权限 / `5000` |
+| `POST /merchant/products/images` | merchant + `product.manage` | 原始图片字节，≤5 MB | `data:{image_key,image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
+| `POST /merchant/products` | merchant + `product.manage` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
+| `POST /merchant/products/{id}/publish` | merchant + `product.manage` | 无 | `data:{id,status:"on_sale"}` | `1002` / `1003` 上架校验 / `1006` 不存在或不是自己的 |
+| `POST /merchant/products/{id}/off-shelf` | merchant + `product.manage` | 无 | `data:{id,status:"off_shelf"}` | `1002` / `1006` 草稿或不存在 |
 
-- 封面先上传拿 `cover_image_key`，再传给创建商品接口
-- `shop_id` 由 gateway 调 identity `GetMerchant` 得到；`merchant_id` 来自 token；两者走 gRPC metadata，不放在请求体
-- owner 的权限是 `["*"]`，现在可用；staff 目前没有 `product.manage`，会 `1005`
-- 商品默认 `off_shelf`；规格 / 价格还没做
-- 同店同名由应用层先查 + 数据库唯一约束兜底；并发撞唯一约束目前返回 `5000`，待映射成 `1004`
-- 封面暂不支持删除 / 替换；创建商品失败时可能留下孤儿对象
+**读**
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /merchant/products?status=&page=&page_size=` | merchant + `product.manage` | `data:{items:[{id,name,subtitle,status,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
+| `GET /merchant/products/{id}` | merchant + `product.manage` | 商品主体 + 类目 / 品牌名 + 图集 + SKU（含规格值）+ 参数 | `1002` / `1003` / `1006` |
+| `GET /products?category_id=&page=&page_size=` | 公开 | 只含 `on_sale`；`items:[{id,name,subtitle,cover_image_url,min_price_cents,max_price_cents}]` + `meta` | `1003` 类目 / 分页 |
+| `GET /products/{id}` | 公开 | 商品主体 + 类目 + 店铺名 + 图集 + 在售 SKU + 参数 | `1003` / `1006` |
+
+**创建规则**
+
+- `category_id` 必填，必须存在、active、是叶子类目
+- `brand_id` 可空；填了必须存在且 active
+- 图片至少 1 张，恰好 1 张封面，`sort_order` 不重复，key 必须以 `products/{shop_id}/` 开头
+- SKU 至少 1 个；同一商品内 `spec_signature` 唯一；所有 SKU 使用的规格组必须一致；价格整数分，划线价不得低于现价
+- 参数必须属于商品类目；`select` 用 `option_id`，`text` / `number` 用 `value_text`；类目必填参数不能缺
+- 创建后固定 `draft`；图片 / SKU / 参数与商品在**一个事务**里写入
+- `shop_id` / `merchant_id` 由 gateway 从 token + identity 得到，走 gRPC metadata
+
+**上架规则**
+
+- 商品必须属于当前店铺；不存在 / 别人的商品统一 `1006 商品不存在`
+- 上架前重新校验：至少一张图、恰好一张封面、至少一个 SKU、类目 active、品牌 active、必填参数齐全
+- 重复上架 / 重复下架幂等；`draft` 直接下架返回 `1006`
+
+**店铺可见性（异步）**
+
+```
+运营冻结 / 解冻店铺
+  → identity 事务：UPDATE shops + INSERT outbox_events
+  → 发布任务：XADD shop.events（未发布事件每 500ms 重试）
+  → catalog 消费者组 catalog-shop：XREADGROUP
+  → 条件 UPSERT shop_visibility（只接受更大的 event_seq）
+  → XACK；失败留 pending，XPENDING + XCLAIM 重试
+  → 投递次数超限进 shop.events.dead
+```
+
+- 公开列表 `LEFT JOIN shop_visibility`：`frozen` 隐藏；没有投影行按 `active`（fail-open）
+- 公开详情由 gateway 调 identity `GetShop`；店铺冻结返回 `1006`
+- 投影对账（identity 全量重建）尚未做，见 §15 第 10 项
 
 ---
 
@@ -782,9 +832,11 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 
 | 库 | 表 |
 |---|---|
-| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`login_audits` |
-| `catalog_db` | `products`、`product_kinds`、`product_items`、`product_prices` |
+| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`login_audits`、`outbox_events` |
+| `catalog_db` | `categories`、`brands`、`products`、`product_images`、`spec_groups`、`spec_values`、`product_skus`、`sku_spec_values`、`attribute_definitions`、`attribute_options`、`product_attribute_values`、`shop_visibility` |
 | `order_db` | `orders`、`order_items`、**`product_inventory`** |
+
+> `shop_visibility` 是 catalog 的**读模型 / 投影**：写它的是 catalog 的消费者，数据源头是 identity 的 `shops`。
 
 ### 11.1 库存为什么放 order 库
 
@@ -798,7 +850,7 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 
 代价三条：
 
-1. `inventory.sku_id → catalog.products` **无外键**，靠应用保证 + 对账
+1. `inventory.sku_id → catalog.product_skus` **无外键**，靠应用保证 + 对账
 2. 补货 / 上架也得走这个服务 → 它应该叫 **trade / order**，不是「订单服务」
 3. catalog 展示库存只能**跨库读**
 
@@ -910,11 +962,12 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - **共享库 `crates/media`**（不是独立服务）：
   · `upload_image(kind, owner, bytes) -> key`：解码 → 缩放 → 重新编码（去 EXIF）
   · 拒绝 SVG / 非图片 / 超过 5MB；`delete(key)`；`public_url(key)`
-  · identity 已依赖；catalog 后续复用；**不放 `common`**，避免 gateway 也被迫编译 S3 / 图片依赖
+  · identity 已依赖；catalog 已复用；**不放 `common`**，避免 gateway 也被迫编译 S3 / 图片依赖
 - **DB 只存 key**：三张账号表加 `avatar_key`；出参时用 `MEDIA_PUBLIC_BASE_URL` 拼 `avatar_url`
 - **identity 已接**：三端 `POST/DELETE /xxx/auth/avatar`、`/me` 返回 `avatar_url`（12-04 验证）
 - 换头像顺序：上传新 key → 更新 DB → 删旧对象；DB 更新失败则删新对象
-- catalog 已接：商品封面上传 + 创建商品带 `cover_image_key`
+- **catalog 已接**：`POST /merchant/products/images` 上传；创建商品带 `images` 列表
+  （`image_key` + `sort_order` + `is_cover`），图片 URL 由 catalog 用 `public_url` 拼出
 
 ---
 
@@ -929,6 +982,8 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 | sea-orm | 2.0.4（`--no-default-features`，见踩坑 23） |
 | PG | 17 |
 | Valkey | 8（**redis-rs 1.8**，见踩坑 128；踩坑 69–73 是 fred 时代的历史记录） |
+| 事件流 | Valkey Streams：`XADD` / `XREADGROUP` / `XACK` / `XPENDING` / `XCLAIM`；redis-rs 开 `streams` feature |
+| JSON | `serde_json` + sea-orm `with-json`（outbox 的 `payload`） |
 | tokio | 1.54.1 |
 | 错误 | `thiserror` 2.0.21 |
 | 重试 | `backon` 1.6.0 |
@@ -996,6 +1051,9 @@ GARAGE_S3_ACCESS_KEY=<garage key create 生成>
 GARAGE_S3_SECRET_KEY=<garage key create 生成>
 MEDIA_PUBLIC_BASE_URL=http://media.localhost:3902
 MEDIA_MAX_UPLOAD_BYTES=5242880
+# 可选：消费者 pending 接管阈值
+SHOP_EVENT_MIN_IDLE_MS=60000
+SHOP_EVENT_MAX_DELIVERIES=5
 ```
 
 - **代码里 `env::var("X")` 的 X 必须和这里一字不差**（踩坑 7）
@@ -1007,6 +1065,7 @@ MEDIA_MAX_UPLOAD_BYTES=5242880
 - `SMTP_TLS=none` 只给开发期 Mailpit；生产改 `starttls`，代码不变
 - `MERCHANT_APP_URL` 只用来拼邮件里的设密链接（商户端端口 `5174`）
 - `GARAGE_S3_ACCESS_KEY/SECRET_KEY` 由 `garage key create` 生成，只进 `.env`；`MEDIA_*` 是媒体库配置
+- `SHOP_EVENT_MIN_IDLE_MS` / `SHOP_EVENT_MAX_DELIVERIES` 可省略，代码默认 60000 / 5；开发期测试可调小
 - Garage 初始化：`layout assign` → `key create` → `bucket create media` → `bucket website --allow media`（§1.1）
 
 ---
@@ -1040,12 +1099,14 @@ runeshop/
 ```
 crates/<service>/
 ├── src/
-│   ├── main.rs             # 起 gRPC server + /healthz
+│   ├── main.rs             # 起 gRPC server + /healthz + 后台任务
 │   ├── state/              # 进程级共享依赖（DB / client / config）
 │   ├── model/              # sea-orm entity（只含自己库的表）
 │   ├── store/              # SQL
 │   ├── service/            # 业务规则
-│   └── grpc/               # proto 生成的 trait 实现
+│   ├── grpc/               # proto 生成的 trait 实现
+│   ├── outbox/             # identity：outbox 发布任务（后台）
+│   └── shop_projection/    # catalog：店铺可见性消费者（后台）
 └── build.rs                # tonic-prost-build（读 ../../proto）
 ```
 
@@ -1086,14 +1147,14 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
 | 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL |
-| 3 | 异步（Redis Streams） | **已定方向，B 之后做** | outbox + 事件流 + 消费者组 + 投影；幂等 / version / `XPENDING` + `XCLAIM` / 死信 / 对账；不上 apalis。第一个场景见第 10 项 |
+| 3 | 异步（Redis Streams） | **基础链路完成（12-06）** | outbox + 发布任务 + 消费者组 + 投影 + `XPENDING` / `XCLAIM` 重试 + 死信已完成；不做 apalis。**未做**：投影对账、outbox 已发布行清理 |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
 | 6 | trace 可视化（OTel + Jaeger） | 本期不做 | §12.1 已把 `trace_id` 传导写好，将来只换 exporter |
 | 7 | **第一刀的 proto 缺「查资料」的 rpc** | **已解决（11-22）** | 见 §8：拆成 `GetCustomer` / `GetMerchant` / `GetOperator` 三个独立 rpc，`ValidateSession` 保持「只回答你是谁」 |
 | 8 | 邮箱修改 | v2 | 两步验证：新邮箱 token + 旧邮箱通知；不做资料页自由编辑 |
 | 9 | 手机号 / 短信 | backlog | 没有短信通道；加了就要面对短信登录 / 2FA |
-| 10 | 店铺冻结的公开可见性 | backlog（B 之后） | 候选：outbox + Redis Streams + `catalog_db.shop_visibility` 投影；或产品上决定「冻结只影响下单，不影响展示」。当前：详情拦截，列表不过滤 |
+| 10 | 店铺冻结的公开可见性 | **已完成（12-06）** | outbox + Redis Streams + `catalog_db.shop_visibility` 投影；公开列表按投影过滤，详情由 identity `GetShop` 拦截。**未做**：identity 全量重建投影的对账任务 |
 
 ---
 
@@ -1153,15 +1214,18 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `[x]` 三端 `/me` 返回 `avatar_url`
       验收：顾客上传 / 替换 / 删除；旧图 404；6MB → 413；非图片 → 1003；
             无 Cookie → 1002；商户上传 / 替换 / 删除；运营上传 / 删除
-- [x] **4. 商品写** ✅ 2026-12-04
-      `[x]` `catalog_db.products` + entity / store / service
-      `[x]` `catalog.v1.CatalogService.CreateProduct` + gRPC :50052 + reflection
-      `[x]` gateway `POST /merchant/products` + `product.manage`；owner 已验证
-      `[x]` 商品封面：`POST /merchant/products/cover` + 创建商品带 key
-      `[ ]` staff 的 `1005` 验证（属于后续员工邀请 / 权限分配）
-      验收：owner 建商品成功；重名 1004；空名 1003；无 Cookie 1002；封面 URL 200
-- [ ] **5. 商品读** ← 当前：列表 / 详情 —— 第一次真的**不能 JOIN 店铺名**
-- [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
+- [x] **4. 商品写** ✅ 2026-12-06
+      完整商品域 12 张表：类目 / 品牌 / SPU / 图集 / 规格 / SKU / 参数
+      完整创建：图片 + SKU + 参数一个事务；上架 / 下架幂等
+      商品图上传：`POST /merchant/products/images`
+      验收：创建成功；重复规格组合 / 缺图 / 缺必填参数等均 1003；上下架 1006 / 幂等
+- [x] **5. 商品读** ✅ 2026-12-06
+      商家端：列表（状态筛选 / 分页 / 封面 / 价格区间 / SKU 数）+ 详情（图集 / SKU 规格 / 参数）
+      顾客端：只读 on_sale；分类筛选含子孙类目；详情经 gateway 调 identity 聚合店铺名
+      店铺可见性：outbox + Redis Streams + `shop_visibility` 投影 + 公开列表过滤；
+      消费者 pending 接管（`XPENDING` + `XCLAIM`）与死信已完成
+      **未做**：投影对账、outbox 已发布行清理
+- [ ] **6. 库存 + 读聚合** ← 当前：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
 - [ ] **9. 支付回调**：幂等 + 重放 + 对账
@@ -1250,7 +1314,7 @@ http://localhost:5173 {
 
 ## 18. 踩坑记录（速查）
 
-> 完整 1–136 条在 **`docs/pitfalls.md`**，编号是稳定标识，**不要重排**。
+> 完整 1–140 条在 **`docs/pitfalls.md`**，编号是稳定标识，**不要重排**。
 > 这里只留高频、和当前架构直接相关的。
 
 | # | 一句话 | 场景 |
@@ -1280,6 +1344,10 @@ http://localhost:5173 {
 | 134 | 改密码 UPDATE 带 `WHERE password_hash = 旧哈希` | 并发 |
 | 135 | 重发邀请必须让旧 token 失效（`setup_version`） | 邀请 |
 | 136 | 分区表主键必须含分区键；保留期用 DROP PARTITION | 审计 / 日志表 |
+| 137 | outbox 事件必须和业务写在同一事务；发布任务单独重试 | 异步 |
+| 138 | `XREADGROUP ... BLOCK` 会和客户端响应超时打架 | Redis Streams |
+| 139 | `XAUTOCLAIM` 回复不带投递次数；用 `XPENDING` + `XCLAIM` | Redis Streams |
+| 140 | `XACK` 只清 pending，不删消息 | Redis Streams |
 
 ## 19. 代码纪律（写代码前先看）
 
