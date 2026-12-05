@@ -1,9 +1,9 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ConnectionTrait, EntityTrait};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::model::prelude::ProductSkus;
-use crate::model::product_skus::ActiveModel;
+use crate::model::product_skus::{ActiveModel, Column};
 use crate::model::sea_orm_active_enums::SkuStatus;
 use crate::store::error::StoreError;
 
@@ -42,4 +42,14 @@ pub async fn create_many<C: ConnectionTrait>(
 
     ProductSkus::insert_many(models).exec(db).await?;
     Ok(())
+}
+
+pub async fn count_by_product<C: ConnectionTrait>(
+    db: &C,
+    product_id: Uuid,
+) -> Result<u64, StoreError> {
+    Ok(ProductSkus::find()
+        .filter(Column::ProductId.eq(product_id))
+        .count(db)
+        .await?)
 }

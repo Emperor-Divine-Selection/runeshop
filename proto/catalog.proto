@@ -13,6 +13,8 @@ message BusinessStatus {
 service CatalogService {
   // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
+  rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
 }
 
@@ -68,4 +70,24 @@ message UploadProductImageResponse {
   BusinessStatus status    = 1;
   string         image_key = 2;
   string         image_url = 3;
+}
+
+message PublishProductRequest {
+  string product_id = 1;
+}
+
+message PublishProductResponse {
+  BusinessStatus status         = 1;
+  string         id             = 2;
+  string         product_status = 3;
+}
+
+message OffShelfProductRequest {
+  string product_id = 1;
+}
+
+message OffShelfProductResponse {
+  BusinessStatus status         = 1;
+  string         id             = 2;
+  string         product_status = 3;
 }

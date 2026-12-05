@@ -1,8 +1,11 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ActiveModelTrait, ConnectionTrait};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QuerySelect,
+};
 use uuid::Uuid;
 
-use crate::model::products::{ActiveModel, Model};
+use crate::model::prelude::Products;
+use crate::model::products::{ActiveModel, Column, Model};
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::store::error::StoreError;
 
@@ -32,5 +35,33 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewProduct) -> Result<Mode
         ..Default::default()
     }
     .insert(db)
+    .await?)
+}
+
+/// 按 id + 店铺查商品，并锁住这一行；必须在一个事务里调用。
+pub async fn find_by_id_and_shop_for_update<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    shop_id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Products::find()
+        .filter(Column::Id.eq(id))
+        .filter(Column::ShopId.eq(shop_id))
+        .lock_exclusive()
+        .one(db)
+        .await?)
+}
+
+pub async fn update_status<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    status: ProductStatus,
+) -> Result<Model, StoreError> {
+    Ok(ActiveModel {
+        id: Set(id),
+        status: Set(status),
+        ..Default::default()
+    }
+    .update(db)
     .await?)
 }

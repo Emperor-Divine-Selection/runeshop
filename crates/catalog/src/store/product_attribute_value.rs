@@ -1,9 +1,9 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ConnectionTrait, EntityTrait};
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
 use crate::model::prelude::ProductAttributeValues;
-use crate::model::product_attribute_values::ActiveModel;
+use crate::model::product_attribute_values::{ActiveModel, Column, Model};
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -35,4 +35,14 @@ pub async fn create_many<C: ConnectionTrait>(
 
     ProductAttributeValues::insert_many(models).exec(db).await?;
     Ok(())
+}
+
+pub async fn find_by_product<C: ConnectionTrait>(
+    db: &C,
+    product_id: Uuid,
+) -> Result<Vec<Model>, StoreError> {
+    Ok(ProductAttributeValues::find()
+        .filter(Column::ProductId.eq(product_id))
+        .all(db)
+        .await?)
 }

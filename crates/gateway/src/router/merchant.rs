@@ -31,6 +31,30 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 )),
         )
         .route(
+            "/merchant/products/{id}/publish",
+            post(merchant::publish_product)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/products/{id}/off-shelf",
+            post(merchant::off_shelf_product)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
             "/merchant/products/images",
             post(merchant::upload_product_image)
                 .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))

@@ -97,6 +97,111 @@ pub async fn create_product(
     Ok(product)
 }
 
+pub async fn publish_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+) -> Result<Model, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id_and_shop_for_update(&txn, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    if product.status == ProductStatus::OnSale {
+        txn.commit().await?;
+        return Ok(product);
+    }
+
+    validate_publishable(&txn, &product).await?;
+    let product = product::update_status(&txn, product.id, ProductStatus::OnSale).await?;
+    txn.commit().await?;
+    Ok(product)
+}
+
+pub async fn off_shelf_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+) -> Result<Model, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id_and_shop_for_update(&txn, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    match product.status {
+        ProductStatus::Draft => {
+            return Err(ServiceError::StateChanged("商品还没上架".to_owned()));
+        }
+        ProductStatus::OffShelf => {
+            txn.commit().await?;
+            return Ok(product);
+        }
+        ProductStatus::OnSale => {}
+    }
+
+    let product = product::update_status(&txn, product.id, ProductStatus::OffShelf).await?;
+    txn.commit().await?;
+    Ok(product)
+}
+
+async fn validate_publishable<C: ConnectionTrait>(
+    db: &C,
+    product: &Model,
+) -> Result<(), ServiceError> {
+    let category = category::find_by_id(db, product.category_id)
+        .await?
+        .ok_or_else(|| ServiceError::InvalidParams("类目不存在".to_owned()))?;
+    if category.status != CategoryStatus::Active {
+        return Err(ServiceError::InvalidParams("类目已停用".to_owned()));
+    }
+
+    if let Some(brand_id) = product.brand_id {
+        let brand = brand::find_by_id(db, brand_id)
+            .await?
+            .ok_or_else(|| ServiceError::InvalidParams("品牌不存在".to_owned()))?;
+        if brand.status != BrandStatus::Active {
+            return Err(ServiceError::InvalidParams("品牌已停用".to_owned()));
+        }
+    }
+
+    let images = product_image::find_by_product(db, product.id).await?;
+    if images.is_empty() {
+        return Err(ServiceError::InvalidParams("至少需要一张图片".to_owned()));
+    }
+    if images.iter().filter(|image| image.is_cover).count() != 1 {
+        return Err(ServiceError::InvalidParams("必须恰好一张封面".to_owned()));
+    }
+
+    let sku_count = product_sku::count_by_product(db, product.id).await?;
+    if sku_count == 0 {
+        return Err(ServiceError::InvalidParams("至少需要一个 SKU".to_owned()));
+    }
+
+    let definitions = attribute::find_definitions_by_category(db, product.category_id).await?;
+    let values = product_attribute_value::find_by_product(db, product.id).await?;
+    let submitted = values
+        .iter()
+        .map(|value| value.attribute_id)
+        .collect::<HashSet<_>>();
+    for definition in definitions
+        .iter()
+        .filter(|definition| definition.is_required)
+    {
+        if !submitted.contains(&definition.id) {
+            return Err(ServiceError::InvalidParams(format!(
+                "缺少必填参数：{}",
+                definition.name
+            )));
+        }
+    }
+
+    Ok(())
+}
+
 async fn validate_category<C: ConnectionTrait>(db: &C, raw: &str) -> Result<Uuid, ServiceError> {
     let category_id = parse_uuid(raw, "类目编号")?;
     let category = category::find_by_id(db, category_id)

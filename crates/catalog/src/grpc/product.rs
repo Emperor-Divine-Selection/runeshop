@@ -3,8 +3,9 @@ use uuid::Uuid;
 
 use super::{
     BusinessStatus, CreateProductAttribute, CreateProductImage, CreateProductRequest,
-    CreateProductResponse, CreateProductSku, UploadProductImageRequest, UploadProductImageResponse,
-    catalog_service_server::CatalogService,
+    CreateProductResponse, CreateProductSku, OffShelfProductRequest, OffShelfProductResponse,
+    PublishProductRequest, PublishProductResponse, UploadProductImageRequest,
+    UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::service::cover;
@@ -75,6 +76,66 @@ impl CatalogService for CatalogState {
             },
         }
     }
+    async fn publish_product(
+        &self,
+        request: Request<PublishProductRequest>,
+    ) -> Result<Response<PublishProductResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "上架商品");
+
+        let result = product::publish_product(&self.db, shop_id, &input.product_id).await;
+
+        match result {
+            Ok(product) => Ok(Response::new(PublishProductResponse {
+                status: Some(ok_status()),
+                id: product.id.to_string(),
+                product_status: product_status_label(product.status).to_owned(),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(PublishProductResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
+    async fn off_shelf_product(
+        &self,
+        request: Request<OffShelfProductRequest>,
+    ) -> Result<Response<OffShelfProductResponse>, Status> {
+        let metadata = request.metadata();
+        let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+        let merchant_id =
+            required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+        let input = request.into_inner();
+        tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "下架商品");
+
+        let result = product::off_shelf_product(&self.db, shop_id, &input.product_id).await;
+
+        match result {
+            Ok(product) => Ok(Response::new(OffShelfProductResponse {
+                status: Some(ok_status()),
+                id: product.id.to_string(),
+                product_status: product_status_label(product.status).to_owned(),
+            })),
+            Err(err) => match to_business_status(&err) {
+                Some(status) => Ok(Response::new(OffShelfProductResponse {
+                    status: Some(status),
+                    ..Default::default()
+                })),
+                None => Err(to_transport_status(err)),
+            },
+        }
+    }
+
     async fn upload_product_image(
         &self,
         request: Request<UploadProductImageRequest>,
@@ -159,7 +220,9 @@ fn ok_status() -> BusinessStatus {
 
 fn to_business_status(err: &ServiceError) -> Option<BusinessStatus> {
     match err {
-        ServiceError::InvalidParams(_) | ServiceError::Conflict(_) => Some(BusinessStatus {
+        ServiceError::InvalidParams(_)
+        | ServiceError::Conflict(_)
+        | ServiceError::StateChanged(_) => Some(BusinessStatus {
             code: err.code() as i32,
             message: err.public_message().to_owned(),
         }),
