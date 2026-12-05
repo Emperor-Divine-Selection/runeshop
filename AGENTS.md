@@ -1086,13 +1086,14 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
 | 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL |
-| 3 | 异步（Redis Streams：`XADD` / `XREADGROUP` / `XACK`，幂等 / 重试 / 死信） | 本期不做 | 旧第 6 项。要看清 ack 语义，不上 apalis |
+| 3 | 异步（Redis Streams） | **已定方向，B 之后做** | outbox + 事件流 + 消费者组 + 投影；幂等 / version / `XPENDING` + `XCLAIM` / 死信 / 对账；不上 apalis。第一个场景见第 10 项 |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
 | 6 | trace 可视化（OTel + Jaeger） | 本期不做 | §12.1 已把 `trace_id` 传导写好，将来只换 exporter |
 | 7 | **第一刀的 proto 缺「查资料」的 rpc** | **已解决（11-22）** | 见 §8：拆成 `GetCustomer` / `GetMerchant` / `GetOperator` 三个独立 rpc，`ValidateSession` 保持「只回答你是谁」 |
 | 8 | 邮箱修改 | v2 | 两步验证：新邮箱 token + 旧邮箱通知；不做资料页自由编辑 |
 | 9 | 手机号 / 短信 | backlog | 没有短信通道；加了就要面对短信登录 / 2FA |
+| 10 | 店铺冻结的公开可见性 | backlog（B 之后） | 候选：outbox + Redis Streams + `catalog_db.shop_visibility` 投影；或产品上决定「冻结只影响下单，不影响展示」。当前：详情拦截，列表不过滤 |
 
 ---
 
