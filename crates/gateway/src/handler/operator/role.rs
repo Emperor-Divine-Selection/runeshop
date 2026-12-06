@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, header::USER_AGENT},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     grpc::{
@@ -11,7 +11,6 @@ use crate::{
         ListOperatorRolesRequest, ListPermissionsRequest, OperatorRoleItem, PermissionScope,
         UpdateOperatorRoleRequest, attach_client_ip, attach_user_agent,
     },
-    handler::common::{PermissionReply, RoleReply, to_permission_reply},
     middleware::CurrentUser,
     state::GatewayState,
     transport::client_ip::ClientIp,
@@ -19,6 +18,26 @@ use crate::{
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
+
+#[derive(Serialize)]
+pub struct PermissionReply {
+    pub code: String,
+    pub label: String,
+    pub group_name: String,
+    pub sort_order: i32,
+    pub assignable: bool,
+}
+
+#[derive(Serialize)]
+pub struct RoleReply {
+    pub id: String,
+    pub code: String,
+    pub name: String,
+    pub is_protected: bool,
+    pub permissions: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
 
 #[derive(Deserialize)]
 pub struct CreateRoleBody {
@@ -61,7 +80,13 @@ pub async fn list_permissions(
         reply
             .permissions
             .into_iter()
-            .map(to_permission_reply)
+            .map(|permission| PermissionReply {
+                code: permission.code,
+                label: permission.label,
+                group_name: permission.group_name,
+                sort_order: permission.sort_order,
+                assignable: permission.assignable,
+            })
             .collect(),
     ))
 }
