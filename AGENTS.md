@@ -638,7 +638,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
 | `POST /merchant/products/images` | merchant + `product.images.manage` | 原始图片字节，≤5 MB | `data:{image_key,image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
-| `POST /merchant/products` | merchant + `product.create` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
+| `POST /merchant/products` | merchant + `product.create` + `product.price.edit` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
 | `POST /merchant/products/{id}/publish` | merchant + `product.publish` | 无 | `data:{id,status:"on_sale"}` | `1002` / `1003` 上架校验 / `1006` 不存在或不是自己的 |
 | `POST /merchant/products/{id}/off-shelf` | merchant + `product.off_shelf` | 无 | `data:{id,status:"off_shelf"}` | `1002` / `1006` 草稿或不存在 |
 | `PATCH /merchant/products/{id}` | merchant + `product.edit` | `{name?,subtitle?,description?,brand_id?}` | 完整商品详情 | `1002` / `1003` / `1006` 不存在 / 已归档 |

@@ -25,10 +25,13 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 &state,
                 permission::merchant::PRODUCT_VIEW,
             )
-            .merge(guarded(
+            .merge(guarded_many(
                 post(merchant::create_product),
                 &state,
-                permission::merchant::PRODUCT_CREATE,
+                &[
+                    permission::merchant::PRODUCT_CREATE,
+                    permission::merchant::PRODUCT_PRICE_EDIT,
+                ],
             )),
         )
         .route(
