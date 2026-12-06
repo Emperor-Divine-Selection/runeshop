@@ -8,11 +8,12 @@ use tonic::metadata::MetadataValue;
 
 use crate::{
     grpc::catalog::{
-        AddProductSkuRequest, CreateProductAttribute, CreateProductImage, CreateProductRequest,
-        CreateProductSku, DeleteProductSkuRequest, GetMerchantProductRequest,
+        AddProductSkuRequest, ArchiveProductRequest, CreateProductAttribute, CreateProductImage,
+        CreateProductRequest, CreateProductSku, DeleteProductSkuRequest, GetMerchantProductRequest,
         ListMerchantProductsRequest, MerchantProductDetail, OffShelfProductRequest,
         PublishProductRequest, ReplaceProductAttributesRequest, ReplaceProductImagesRequest,
-        UpdateMerchantProductRequest, UpdateProductSkuRequest, UploadProductImageRequest,
+        RestoreProductRequest, UpdateMerchantProductRequest, UpdateProductSkuRequest,
+        UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -388,6 +389,8 @@ fn attach_merchant_metadata<T>(
 pub struct ListProductsQuery {
     #[serde(default)]
     pub status: String,
+    #[serde(default)]
+    pub archived: Option<bool>,
     #[serde(default = "default_page")]
     pub page: i32,
     #[serde(default = "default_page_size")]
@@ -413,6 +416,7 @@ pub struct ProductListItemReply {
     pub name: String,
     pub subtitle: String,
     pub status: String,
+    pub archived: bool,
     pub cover_image_url: String,
     pub min_price_cents: i32,
     pub max_price_cents: i32,
@@ -433,6 +437,7 @@ pub async fn list_products(
 
     let mut request = tonic::Request::new(ListMerchantProductsRequest {
         status: query.status,
+        archived: query.archived.unwrap_or(false),
         page: query.page,
         page_size: query.page_size,
     });
@@ -465,6 +470,7 @@ pub async fn list_products(
             name: item.name,
             subtitle: item.subtitle,
             status: item.product_status,
+            archived: item.archived,
             cover_image_url: item.cover_image_url,
             min_price_cents: item.min_price_cents,
             max_price_cents: item.max_price_cents,
@@ -493,6 +499,7 @@ pub struct ProductDetailReply {
     pub subtitle: String,
     pub description: String,
     pub status: String,
+    pub archived: bool,
     pub images: Vec<ProductDetailImageReply>,
     pub skus: Vec<ProductSkuReply>,
     pub attributes: Vec<ProductAttributeReply>,
@@ -802,6 +809,52 @@ pub async fn delete_product_sku(
     product_detail_response(reply.status, reply.product)
 }
 
+pub async fn archive_product(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(ArchiveProductRequest { product_id });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .archive_product(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+pub async fn restore_product(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(RestoreProductRequest { product_id });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .restore_product(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
 fn product_detail_response(
     status: Option<crate::grpc::catalog::BusinessStatus>,
     product: Option<MerchantProductDetail>,
@@ -849,6 +902,7 @@ fn to_detail_reply(product: MerchantProductDetail) -> ProductDetailReply {
         subtitle: product.subtitle,
         description: product.description,
         status: product.product_status,
+        archived: product.archived,
         images: product
             .images
             .into_iter()

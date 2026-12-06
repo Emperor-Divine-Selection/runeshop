@@ -27,6 +27,7 @@ pub(super) fn to_product_detail(
         subtitle: product.subtitle.unwrap_or_default(),
         description: product.description.unwrap_or_default(),
         product_status: product_status_label(product.status).to_owned(),
+        archived: detail.archived,
         images: detail
             .images
             .into_iter()

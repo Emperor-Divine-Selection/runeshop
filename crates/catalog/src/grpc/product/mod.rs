@@ -10,15 +10,16 @@ use super::common::{
     to_transport_status,
 };
 use super::{
-    AddProductSkuRequest, AddProductSkuResponse, CreateProductAttribute, CreateProductImage,
-    CreateProductRequest, CreateProductResponse, CreateProductSku, DeleteProductSkuRequest,
-    DeleteProductSkuResponse, GetMerchantProductRequest, GetMerchantProductResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
-    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
-    ReplaceProductImagesResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
-    UpdateProductSkuRequest, UpdateProductSkuResponse, UploadProductImageRequest,
-    UploadProductImageResponse,
+    AddProductSkuRequest, AddProductSkuResponse, ArchiveProductRequest, ArchiveProductResponse,
+    CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductResponse,
+    CreateProductSku, DeleteProductSkuRequest, DeleteProductSkuResponse, GetMerchantProductRequest,
+    GetMerchantProductResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
+    MerchantProductListItem, OffShelfProductRequest, OffShelfProductResponse,
+    PublishProductRequest, PublishProductResponse, ReplaceProductAttributesRequest,
+    ReplaceProductAttributesResponse, ReplaceProductImagesRequest, ReplaceProductImagesResponse,
+    RestoreProductRequest, RestoreProductResponse, UpdateMerchantProductRequest,
+    UpdateMerchantProductResponse, UpdateProductSkuRequest, UpdateProductSkuResponse,
+    UploadProductImageRequest, UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
@@ -302,6 +303,62 @@ pub(super) async fn delete_product_sku(
     }
 }
 
+pub(super) async fn archive_product(
+    state: &CatalogState,
+    request: Request<ArchiveProductRequest>,
+) -> Result<Response<ArchiveProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "归档商品");
+
+    let result = product::archive_product(&state.db, shop_id, &input.product_id).await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(ArchiveProductResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ArchiveProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn restore_product(
+    state: &CatalogState,
+    request: Request<RestoreProductRequest>,
+) -> Result<Response<RestoreProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "恢复商品");
+
+    let result = product::restore_product(&state.db, shop_id, &input.product_id).await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(RestoreProductResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(RestoreProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
 pub(super) async fn list_merchant_products(
     state: &CatalogState,
     request: Request<ListMerchantProductsRequest>,
@@ -325,6 +382,7 @@ pub(super) async fn list_merchant_products(
         shop_id,
         ListProductsInput {
             status: non_empty(input.status),
+            archived: Some(input.archived),
             page: input.page,
             page_size: input.page_size,
         },
@@ -342,6 +400,7 @@ pub(super) async fn list_merchant_products(
                     name: item.name,
                     subtitle: item.subtitle.unwrap_or_default(),
                     product_status: product_status_label(item.status).to_owned(),
+                    archived: item.archived,
                     cover_image_url: item
                         .cover_image_key
                         .map(|key| state.media.public_url(&key))

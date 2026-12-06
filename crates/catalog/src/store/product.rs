@@ -1,7 +1,8 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::entity::prelude::DateTimeWithTimeZone;
 use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, JoinType,
+    ActiveEnum, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, JoinType,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
 };
 use uuid::Uuid;
@@ -105,6 +106,7 @@ pub async fn list<C: ConnectionTrait>(
     db: &C,
     shop_id: Uuid,
     status: Option<ProductStatus>,
+    archived: bool,
     page: u64,
     page_size: u64,
 ) -> Result<Vec<Model>, StoreError> {
@@ -112,6 +114,11 @@ pub async fn list<C: ConnectionTrait>(
     if let Some(status) = status {
         query = query.filter(Column::Status.eq(status));
     }
+    query = if archived {
+        query.filter(Column::ArchivedAt.is_not_null())
+    } else {
+        query.filter(Column::ArchivedAt.is_null())
+    };
 
     let offset = (page - 1) * page_size;
     Ok(query
@@ -127,11 +134,17 @@ pub async fn count<C: ConnectionTrait>(
     db: &C,
     shop_id: Uuid,
     status: Option<ProductStatus>,
+    archived: bool,
 ) -> Result<u64, StoreError> {
     let mut query = Products::find().filter(Column::ShopId.eq(shop_id));
     if let Some(status) = status {
         query = query.filter(Column::Status.eq(status));
     }
+    query = if archived {
+        query.filter(Column::ArchivedAt.is_not_null())
+    } else {
+        query.filter(Column::ArchivedAt.is_null())
+    };
     Ok(query.count(db).await?)
 }
 
@@ -149,6 +162,7 @@ pub async fn list_public<C: ConnectionTrait>(
     Ok(Products::find()
         .join(JoinType::LeftJoin, Relation::ShopVisibility.def())
         .filter(Column::Status.eq(ProductStatus::OnSale))
+        .filter(Column::ArchivedAt.is_null())
         .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
         .filter(visible_shop_condition())
         .order_by_desc(Column::CreatedAt)
@@ -170,6 +184,7 @@ pub async fn count_public<C: ConnectionTrait>(
     Ok(Products::find()
         .join(JoinType::LeftJoin, Relation::ShopVisibility.def())
         .filter(Column::Status.eq(ProductStatus::OnSale))
+        .filter(Column::ArchivedAt.is_null())
         .filter(Column::CategoryId.is_in(category_ids.iter().copied()))
         .filter(visible_shop_condition())
         .count(db)
@@ -183,8 +198,36 @@ pub async fn find_public_by_id<C: ConnectionTrait>(
     Ok(Products::find()
         .filter(Column::Id.eq(id))
         .filter(Column::Status.eq(ProductStatus::OnSale))
+        .filter(Column::ArchivedAt.is_null())
         .one(db)
         .await?)
+}
+
+pub async fn archive<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
+    let rows = Products::update_many()
+        .col_expr(Column::ArchivedAt, Expr::current_timestamp())
+        .col_expr(
+            Column::Status,
+            Expr::value(ProductStatus::OffShelf.to_value()),
+        )
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn restore<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
+    let rows = Products::update_many()
+        .col_expr(
+            Column::ArchivedAt,
+            Expr::value(None::<DateTimeWithTimeZone>),
+        )
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
 }
 
 /// 没有投影行 = 还没收到冻结事件，按 active 处理（fail-open）。

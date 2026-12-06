@@ -1,24 +1,25 @@
 use tonic::{Request, Response, Status};
 
 use super::{
-    AddProductSkuRequest, AddProductSkuResponse, CreateAttributeOptionRequest,
-    CreateAttributeOptionResponse, CreateAttributeRequest, CreateAttributeResponse,
-    CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest, CreateCategoryResponse,
-    CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest, CreateSpecGroupResponse,
-    CreateSpecValueRequest, CreateSpecValueResponse, DeleteAttributeOptionRequest,
-    DeleteAttributeOptionResponse, DeleteAttributeRequest, DeleteAttributeResponse,
-    DeleteBrandRequest, DeleteBrandResponse, DeleteCategoryRequest, DeleteCategoryResponse,
-    DeleteProductSkuRequest, DeleteProductSkuResponse, DeleteSpecGroupRequest,
-    DeleteSpecGroupResponse, DeleteSpecValueRequest, DeleteSpecValueResponse,
-    GetMerchantProductRequest, GetMerchantProductResponse, GetPublicProductRequest,
-    GetPublicProductResponse, ListAttributesRequest, ListAttributesResponse, ListBrandsRequest,
-    ListBrandsResponse, ListCategoriesRequest, ListCategoriesResponse,
-    ListMerchantCategoriesRequest, ListMerchantCategoriesResponse, ListMerchantProductsRequest,
-    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
-    ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
-    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
-    ReplaceProductImagesResponse, SetBrandStatusRequest, SetBrandStatusResponse,
+    AddProductSkuRequest, AddProductSkuResponse, ArchiveProductRequest, ArchiveProductResponse,
+    CreateAttributeOptionRequest, CreateAttributeOptionResponse, CreateAttributeRequest,
+    CreateAttributeResponse, CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest,
+    CreateCategoryResponse, CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest,
+    CreateSpecGroupResponse, CreateSpecValueRequest, CreateSpecValueResponse,
+    DeleteAttributeOptionRequest, DeleteAttributeOptionResponse, DeleteAttributeRequest,
+    DeleteAttributeResponse, DeleteBrandRequest, DeleteBrandResponse, DeleteCategoryRequest,
+    DeleteCategoryResponse, DeleteProductSkuRequest, DeleteProductSkuResponse,
+    DeleteSpecGroupRequest, DeleteSpecGroupResponse, DeleteSpecValueRequest,
+    DeleteSpecValueResponse, GetMerchantProductRequest, GetMerchantProductResponse,
+    GetPublicProductRequest, GetPublicProductResponse, ListAttributesRequest,
+    ListAttributesResponse, ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest,
+    ListCategoriesResponse, ListMerchantCategoriesRequest, ListMerchantCategoriesResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
+    ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
+    MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
+    PublishProductResponse, ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
+    ReplaceProductImagesRequest, ReplaceProductImagesResponse, RestoreProductRequest,
+    RestoreProductResponse, SetBrandStatusRequest, SetBrandStatusResponse,
     SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateAttributeOptionRequest,
     UpdateAttributeOptionResponse, UpdateAttributeRequest, UpdateAttributeResponse,
     UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
@@ -80,6 +81,20 @@ impl CatalogService for CatalogState {
         request: Request<DeleteProductSkuRequest>,
     ) -> Result<Response<DeleteProductSkuResponse>, Status> {
         super::product::delete_product_sku(self, request).await
+    }
+
+    async fn archive_product(
+        &self,
+        request: Request<ArchiveProductRequest>,
+    ) -> Result<Response<ArchiveProductResponse>, Status> {
+        super::product::archive_product(self, request).await
+    }
+
+    async fn restore_product(
+        &self,
+        request: Request<RestoreProductRequest>,
+    ) -> Result<Response<RestoreProductResponse>, Status> {
+        super::product::restore_product(self, request).await
     }
 
     async fn list_merchant_products(

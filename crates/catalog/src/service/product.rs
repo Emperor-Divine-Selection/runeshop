@@ -79,6 +79,7 @@ pub struct UpdateSkuInput {
 #[derive(Debug)]
 pub struct ListProductsInput {
     pub status: Option<String>,
+    pub archived: Option<bool>,
     pub page: i32,
     pub page_size: i32,
 }
@@ -97,6 +98,7 @@ pub struct ProductListItem {
     pub name: String,
     pub subtitle: Option<String>,
     pub status: ProductStatus,
+    pub archived: bool,
     pub cover_image_key: Option<String>,
     pub min_price_cents: i32,
     pub max_price_cents: i32,
@@ -108,6 +110,7 @@ pub struct ProductListItem {
 #[derive(Debug)]
 pub struct ProductDetail {
     pub product: Model,
+    pub archived: bool,
     pub category_name: String,
     pub brand_name: Option<String>,
     pub images: Vec<ProductImageDetail>,
@@ -247,6 +250,44 @@ pub async fn create_product(
     Ok(product)
 }
 
+pub async fn archive_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let product = product::find_by_id_and_shop(db, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    if product.archived_at.is_none() {
+        product::archive(db, product.id)
+            .await?
+            .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    }
+
+    get_product(db, shop_id, &product_id.to_string()).await
+}
+
+pub async fn restore_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let product = product::find_by_id_and_shop(db, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    if product.archived_at.is_some() {
+        product::restore(db, product.id)
+            .await?
+            .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    }
+
+    get_product(db, shop_id, &product_id.to_string()).await
+}
+
 pub async fn update_product(
     db: &DatabaseConnection,
     shop_id: Uuid,
@@ -257,6 +298,7 @@ pub async fn update_product(
     let current = product::find_by_id_and_shop(db, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&current)?;
 
     let name = match input.name {
         Some(raw) => normalize_name(&raw)?,
@@ -294,6 +336,7 @@ pub async fn replace_attributes(
     let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     let rows = build_attributes(&txn, product.id, product.category_id, attributes).await?;
     product_attribute_value::delete_by_product(&txn, product.id).await?;
@@ -316,6 +359,7 @@ pub async fn add_sku(
     let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     let mut parsed = parse_sku_inputs(vec![input])?;
     let parsed = parsed
@@ -416,6 +460,7 @@ pub async fn update_sku(
     let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     let price_cents = input.price_cents.unwrap_or(sku.price_cents);
     if price_cents < 0 {
@@ -491,6 +536,7 @@ pub async fn delete_sku(
     let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     if product_sku::count_by_product(db, product.id).await? <= 1 {
         return Err(ServiceError::StateChanged("至少保留一个 SKU".to_owned()));
@@ -514,6 +560,7 @@ pub async fn replace_images(
     let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     let new_images = build_images(shop_id, product.id, images)?;
     let new_keys = new_images
@@ -553,6 +600,7 @@ pub async fn publish_product(
     let product = product::find_by_id_and_shop_for_update(&txn, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     if product.status == ProductStatus::OnSale {
         txn.commit().await?;
@@ -576,6 +624,7 @@ pub async fn off_shelf_product(
     let product = product::find_by_id_and_shop_for_update(&txn, product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
 
     match product.status {
         ProductStatus::Draft => {
@@ -1031,6 +1080,15 @@ fn parse_number(value: &str) -> Result<(), ServiceError> {
     Ok(())
 }
 
+fn ensure_not_archived(product: &Model) -> Result<(), ServiceError> {
+    if product.archived_at.is_some() {
+        return Err(ServiceError::StateChanged(
+            "商品已归档，请先恢复".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn normalize_name(raw: &str) -> Result<String, ServiceError> {
     let name = raw.trim();
     if name.is_empty() {
@@ -1073,9 +1131,10 @@ pub async fn list_products(
 
     let page = input.page as u64;
     let page_size = normalize_page_size(input.page_size);
+    let archived = input.archived.unwrap_or(false);
 
-    let products = product::list(db, shop_id, status.clone(), page, page_size).await?;
-    let total = product::count(db, shop_id, status).await?;
+    let products = product::list(db, shop_id, status.clone(), archived, page, page_size).await?;
+    let total = product::count(db, shop_id, status, archived).await?;
 
     let product_ids = products
         .iter()
@@ -1102,6 +1161,7 @@ pub async fn list_products(
                 name: product.name,
                 subtitle: product.subtitle,
                 status: product.status,
+                archived: product.archived_at.is_some(),
                 cover_image_key: cover_map.get(&product.id).cloned(),
                 min_price_cents: aggregate.map(|item| item.min_price_cents).unwrap_or(0),
                 max_price_cents: aggregate.map(|item| item.max_price_cents).unwrap_or(0),
@@ -1160,8 +1220,11 @@ pub async fn get_product(
     let attribute_values = product_attribute_value::find_by_product(db, product.id).await?;
     let attributes = build_attribute_details(db, product.category_id, attribute_values).await?;
 
+    let archived = product.archived_at.is_some();
+
     Ok(ProductDetail {
         product,
+        archived,
         category_name: category.name,
         brand_name,
         images,
