@@ -139,6 +139,38 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             "/operator/categories/{id}/disable",
             guarded(post(operator::disable_category), &state, "category.manage"),
         )
+        .route(
+            "/operator/brands",
+            guarded(
+                get(operator::list_brands).post(operator::create_brand),
+                &state,
+                "brand.manage",
+            ),
+        )
+        .route(
+            "/operator/brands/logo",
+            guarded(
+                post(operator::upload_brand_logo).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+                &state,
+                "brand.manage",
+            ),
+        )
+        .route(
+            "/operator/brands/{id}",
+            guarded(
+                patch(operator::update_brand).delete(operator::delete_brand),
+                &state,
+                "brand.manage",
+            ),
+        )
+        .route(
+            "/operator/brands/{id}/enable",
+            guarded(post(operator::enable_brand), &state, "brand.manage"),
+        )
+        .route(
+            "/operator/brands/{id}/disable",
+            guarded(post(operator::disable_brand), &state, "brand.manage"),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

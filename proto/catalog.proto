@@ -23,6 +23,12 @@ service CatalogService {
   rpc MoveCategory(MoveCategoryRequest) returns (MoveCategoryResponse);
   rpc SetCategoryStatus(SetCategoryStatusRequest) returns (SetCategoryStatusResponse);
   rpc DeleteCategory(DeleteCategoryRequest) returns (DeleteCategoryResponse);
+  rpc ListBrands(ListBrandsRequest) returns (ListBrandsResponse);
+  rpc CreateBrand(CreateBrandRequest) returns (CreateBrandResponse);
+  rpc UpdateBrand(UpdateBrandRequest) returns (UpdateBrandResponse);
+  rpc SetBrandStatus(SetBrandStatusRequest) returns (SetBrandStatusResponse);
+  rpc DeleteBrand(DeleteBrandRequest) returns (DeleteBrandResponse);
+  rpc UploadBrandLogo(UploadBrandLogoRequest) returns (UploadBrandLogoResponse);
   rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
   rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
@@ -326,4 +332,80 @@ message DeleteCategoryRequest {
 
 message DeleteCategoryResponse {
   BusinessStatus status = 1;
+}
+
+message ListBrandsRequest {
+  string status    = 1; // 空 = 全部
+  uint32 page      = 2;
+  uint32 page_size = 3;
+}
+
+message BrandItem {
+  string id             = 1;
+  string name           = 2;
+  string logo_url       = 3;
+  int32  sort_order     = 4;
+  string brand_status   = 5;
+  int64  product_count  = 6;
+  string created_at     = 7;
+  string updated_at     = 8;
+}
+
+message ListBrandsResponse {
+  BusinessStatus status = 1;
+  repeated BrandItem brands = 2;
+  uint64 total     = 3;
+  uint32 page      = 4;
+  uint32 page_size = 5;
+}
+
+message CreateBrandRequest {
+  string name       = 1;
+  string logo_key   = 2; // 可空
+  int32  sort_order = 3;
+}
+
+message CreateBrandResponse {
+  BusinessStatus status = 1;
+  BrandItem      brand  = 2;
+}
+
+message UpdateBrandRequest {
+  string          brand_id   = 1;
+  optional string name       = 2;
+  optional string logo_key   = 3; // 空串 = 清空
+  optional int32  sort_order = 4;
+}
+
+message UpdateBrandResponse {
+  BusinessStatus status = 1;
+  BrandItem      brand  = 2;
+}
+
+message SetBrandStatusRequest {
+  string brand_id     = 1;
+  string brand_status = 2; // active / disabled
+}
+
+message SetBrandStatusResponse {
+  BusinessStatus status = 1;
+  BrandItem      brand  = 2;
+}
+
+message DeleteBrandRequest {
+  string brand_id = 1;
+}
+
+message DeleteBrandResponse {
+  BusinessStatus status = 1;
+}
+
+message UploadBrandLogoRequest {
+  bytes image = 1;
+}
+
+message UploadBrandLogoResponse {
+  BusinessStatus status   = 1;
+  string         logo_key = 2;
+  string         logo_url = 3;
 }

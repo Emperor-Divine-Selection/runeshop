@@ -7,6 +7,8 @@ use crate::{MediaConfig, MediaError};
 
 /// 头像输出最大边长。
 const AVATAR_MAX_SIDE: u32 = 512;
+/// 品牌 logo 输出最大边长。
+const BRAND_LOGO_MAX_SIDE: u32 = 512;
 /// 商品图输出最大边长。
 const PRODUCT_IMAGE_MAX_SIDE: u32 = 1600;
 /// 商品图 JPEG 质量。
@@ -21,6 +23,8 @@ pub enum MediaKind {
     Avatar { role: &'static str, user_id: Uuid },
     /// 商品图：`products/{shop_id}/{uuid}.jpg`
     ProductImage { shop_id: Uuid },
+    /// 品牌 logo：`brands/{uuid}.png`
+    BrandLogo,
 }
 
 impl MediaKind {
@@ -32,6 +36,10 @@ impl MediaKind {
         Self::ProductImage { shop_id }
     }
 
+    pub fn brand_logo() -> Self {
+        Self::BrandLogo
+    }
+
     fn object_key(self) -> String {
         match self {
             Self::Avatar { role, user_id } => {
@@ -40,6 +48,7 @@ impl MediaKind {
             Self::ProductImage { shop_id } => {
                 format!("products/{shop_id}/{}.jpg", Uuid::now_v7())
             }
+            Self::BrandLogo => format!("brands/{}.png", Uuid::now_v7()),
         }
     }
 
@@ -54,6 +63,10 @@ impl MediaKind {
                 output: OutputFormat::Jpeg {
                     quality: PRODUCT_IMAGE_JPEG_QUALITY,
                 },
+            },
+            Self::BrandLogo => ImageSpec {
+                max_side: BRAND_LOGO_MAX_SIDE,
+                output: OutputFormat::Png,
             },
         }
     }

@@ -1,15 +1,18 @@
 use tonic::{Request, Response, Status};
 
 use super::{
-    CreateCategoryRequest, CreateCategoryResponse, CreateProductRequest, CreateProductResponse,
+    CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest, CreateCategoryResponse,
+    CreateProductRequest, CreateProductResponse, DeleteBrandRequest, DeleteBrandResponse,
     DeleteCategoryRequest, DeleteCategoryResponse, GetMerchantProductRequest,
     GetMerchantProductResponse, GetPublicProductRequest, GetPublicProductResponse,
-    ListCategoriesRequest, ListCategoriesResponse, ListMerchantProductsRequest,
-    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
-    MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse,
-    PublishProductRequest, PublishProductResponse, SetCategoryStatusRequest,
-    SetCategoryStatusResponse, UpdateCategoryRequest, UpdateCategoryResponse,
-    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
+    ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest, ListCategoriesResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
+    ListPublicProductsResponse, MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest,
+    OffShelfProductResponse, PublishProductRequest, PublishProductResponse, SetBrandStatusRequest,
+    SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
+    UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
+    UploadBrandLogoRequest, UploadBrandLogoResponse, UploadProductImageRequest,
+    UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -112,5 +115,47 @@ impl CatalogService for CatalogState {
         request: Request<DeleteCategoryRequest>,
     ) -> Result<Response<DeleteCategoryResponse>, Status> {
         super::category::delete_category(self, request).await
+    }
+
+    async fn list_brands(
+        &self,
+        request: Request<ListBrandsRequest>,
+    ) -> Result<Response<ListBrandsResponse>, Status> {
+        super::brand::list_brands(self, request).await
+    }
+
+    async fn create_brand(
+        &self,
+        request: Request<CreateBrandRequest>,
+    ) -> Result<Response<CreateBrandResponse>, Status> {
+        super::brand::create_brand(self, request).await
+    }
+
+    async fn update_brand(
+        &self,
+        request: Request<UpdateBrandRequest>,
+    ) -> Result<Response<UpdateBrandResponse>, Status> {
+        super::brand::update_brand(self, request).await
+    }
+
+    async fn set_brand_status(
+        &self,
+        request: Request<SetBrandStatusRequest>,
+    ) -> Result<Response<SetBrandStatusResponse>, Status> {
+        super::brand::set_brand_status(self, request).await
+    }
+
+    async fn delete_brand(
+        &self,
+        request: Request<DeleteBrandRequest>,
+    ) -> Result<Response<DeleteBrandResponse>, Status> {
+        super::brand::delete_brand(self, request).await
+    }
+
+    async fn upload_brand_logo(
+        &self,
+        request: Request<UploadBrandLogoRequest>,
+    ) -> Result<Response<UploadBrandLogoResponse>, Status> {
+        super::brand::upload_brand_logo(self, request).await
     }
 }

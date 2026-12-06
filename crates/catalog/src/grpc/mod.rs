@@ -1,4 +1,5 @@
 //! catalog.v1 的 protobuf / tonic 生成代码 + gRPC 实现。
+mod brand;
 mod category;
 mod common;
 mod product;
