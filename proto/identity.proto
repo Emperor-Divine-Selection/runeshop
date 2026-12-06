@@ -80,6 +80,9 @@ service IdentityService {
   rpc UpdateOperatorRole(UpdateOperatorRoleRequest) returns (UpdateOperatorRoleResponse);
   rpc DeleteOperatorRole(DeleteOperatorRoleRequest) returns (DeleteOperatorRoleResponse);
   rpc ListMerchantRoles(ListMerchantRolesRequest) returns (ListMerchantRolesResponse);
+  rpc CreateMerchantRole(CreateMerchantRoleRequest) returns (CreateMerchantRoleResponse);
+  rpc UpdateMerchantRole(UpdateMerchantRoleRequest) returns (UpdateMerchantRoleResponse);
+  rpc DeleteMerchantRole(DeleteMerchantRoleRequest) returns (DeleteMerchantRoleResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -542,6 +545,43 @@ message MerchantRoleItem {
 message ListMerchantRolesResponse {
   BusinessStatus            status = 1;
   repeated MerchantRoleItem roles  = 2;
+}
+
+// shop_id / actor_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）
+message CreateMerchantRoleRequest {
+  string          shop_id     = 1;
+  string          actor_id    = 2;
+  string          name        = 3;
+  repeated string permissions = 4;
+}
+
+message CreateMerchantRoleResponse {
+  BusinessStatus   status = 1;
+  MerchantRoleItem role   = 2;
+}
+
+message UpdateMerchantRoleRequest {
+  string          role_id            = 1;
+  string          shop_id            = 2;
+  string          actor_id           = 3;
+  optional string name               = 4;
+  bool            update_permissions = 5;
+  repeated string permissions        = 6;
+}
+
+message UpdateMerchantRoleResponse {
+  BusinessStatus   status = 1;
+  MerchantRoleItem role   = 2;
+}
+
+message DeleteMerchantRoleRequest {
+  string role_id  = 1;
+  string shop_id  = 2;
+  string actor_id = 3;
+}
+
+message DeleteMerchantRoleResponse {
+  BusinessStatus status = 1;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

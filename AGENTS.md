@@ -637,7 +637,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 建组 / 改组 / 删组与 `audit_logs` 在**同一个事务**写入
   （`operator.role.created` / `.updated` / `.deleted`，带操作者、IP、UA、新旧权限）
 
-### 商家端角色组（只读，2026-12-06 补）
+### 商家端角色组（2026-12-06 补）
 
 权限：merchant + `staff.role.manage`（目前只有 owner 的 `*`；自建组勾不到这个码）。
 
@@ -645,10 +645,17 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `GET /merchant/permissions` | merchant + `staff.role.manage` | `data:[{code,label,group_name,sort_order,assignable}]` | `1002` / `1005` |
 | `GET /merchant/roles` | merchant + `staff.role.manage` | `data:[{id,code,name,is_protected,permissions,created_at,updated_at}]` | `1002` / `1005` |
+| `POST /merchant/roles` | merchant + `staff.role.manage` | `{name, permissions[]}` → 角色组 | `1003` / `1004` 重名或内置名 / `1005` |
+| `PATCH /merchant/roles/{id}` | merchant + `staff.role.manage` | `{name?, permissions?}` → 角色组 | `1003` / `1004` / `1006` 受保护或别的店 |
+| `DELETE /merchant/roles/{id}` | merchant + `staff.role.manage` | `200 + code:0` | `1006` 受保护 / 还有员工 / 别的店 |
 
 - 角色列表只含：内置 `owner` + 本店自建组，不返回别家店的组
 - 权限目录从 `identity_db.permissions` 读（`scope = merchant`，22 条）
-- 受保护 `owner` 返回 `permissions: ["*"]`
+- 受保护 `owner` 返回 `permissions: ["*"]`；`店主` 这个名字不能给自建组用
+- 自建组保存权限时校验：码存在、scope 对齐、`assignable = true`
+- 受保护组不能改 / 删；组里还有员工不能删；别的店的组统一 `1006`
+- 建组 / 改组 / 删组与 `audit_logs` 同一事务：
+  `merchant.role.created` / `.updated` / `.deleted`，带 `shop_id`、操作者、IP、UA、新旧权限
 
 ### 商家端店铺资料（2026-12-06 补）
 
@@ -1441,6 +1448,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `GET /merchant/permissions`：从 DB 读商户权限目录（22 条）
       `GET /merchant/roles`：内置 owner + 本店自建组
       验收：owner 返回 `["*"]`；无 Cookie 1002
+- [x] **5.8.4 商户端角色组写接口 + 审计** ✅ 2026-12-06
+      `POST/PATCH/DELETE /merchant/roles`；shop_id 隔离 / 内置名保留 / 有员工不能删
+      `audit_logs` 写 `scope = merchant` + `shop_id` + 新旧权限
+      验收：建组 / 改名 / 删组成功；跨店 1006；owner 1006；非可分配 1003；重名 / 店主名 1004
 - [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）

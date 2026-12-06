@@ -126,6 +126,27 @@ impl identity_service_server::IdentityService for IdentityState {
         role::list_merchant_roles(self, request).await
     }
 
+    async fn create_merchant_role(
+        &self,
+        request: Request<CreateMerchantRoleRequest>,
+    ) -> Result<Response<CreateMerchantRoleResponse>, Status> {
+        role::create_merchant_role(self, request).await
+    }
+
+    async fn update_merchant_role(
+        &self,
+        request: Request<UpdateMerchantRoleRequest>,
+    ) -> Result<Response<UpdateMerchantRoleResponse>, Status> {
+        role::update_merchant_role(self, request).await
+    }
+
+    async fn delete_merchant_role(
+        &self,
+        request: Request<DeleteMerchantRoleRequest>,
+    ) -> Result<Response<DeleteMerchantRoleResponse>, Status> {
+        role::delete_merchant_role(self, request).await
+    }
+
     async fn create_operator_role(
         &self,
         request: Request<CreateOperatorRoleRequest>,

@@ -4,6 +4,7 @@ pub mod credential;
 pub mod customer;
 pub mod error;
 pub mod merchant;
+pub mod merchant_role;
 pub mod normalize;
 pub mod operator;
 pub mod permission;

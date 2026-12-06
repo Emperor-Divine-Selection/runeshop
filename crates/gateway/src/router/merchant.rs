@@ -179,7 +179,25 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 get(merchant::list_roles),
                 &state,
                 permission::merchant::STAFF_ROLE_MANAGE,
-            ),
+            )
+            .merge(guarded(
+                post(merchant::create_role),
+                &state,
+                permission::merchant::STAFF_ROLE_MANAGE,
+            )),
+        )
+        .route(
+            "/merchant/roles/{id}",
+            guarded(
+                patch(merchant::update_role),
+                &state,
+                permission::merchant::STAFF_ROLE_MANAGE,
+            )
+            .merge(guarded(
+                delete(merchant::delete_role),
+                &state,
+                permission::merchant::STAFF_ROLE_MANAGE,
+            )),
         )
         .route(
             "/merchant/auth/avatar",

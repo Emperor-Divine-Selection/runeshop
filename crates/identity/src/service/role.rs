@@ -5,16 +5,13 @@ use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::operator_roles::Model as RoleModel;
 use crate::model::sea_orm_active_enums::PermissionScope;
 use crate::service::error::ServiceError;
 use crate::store::audit::{self, NewAuditLog};
 use crate::store::error::StoreError;
 use crate::store::operator_role::{self, NewOperatorRole};
-use crate::store::{
-    merchant_role, merchant_role_permission, operator, operator_role_permission, permission,
-};
+use crate::store::{operator, operator_role_permission, permission};
 
 const ACTION_CREATED: &str = "operator.role.created";
 const ACTION_UPDATED: &str = "operator.role.updated";
@@ -23,7 +20,7 @@ const ACTION_DELETED: &str = "operator.role.deleted";
 const MAX_NAME_CHARS: usize = 32;
 
 #[derive(Debug)]
-pub struct AuditContext {
+pub(crate) struct AuditContext {
     pub actor_id: Uuid,
     pub ip: Option<IpAddr>,
     pub user_agent: Option<String>,
@@ -46,42 +43,6 @@ pub struct UpdateOperatorRoleInput {
 pub struct OperatorRoleDetail {
     pub role: RoleModel,
     pub permissions: Vec<String>,
-}
-
-#[derive(Debug)]
-pub struct MerchantRoleDetail {
-    pub role: MerchantRoleModel,
-    pub permissions: Vec<String>,
-}
-
-pub async fn list_merchant_roles(
-    db: &DatabaseConnection,
-    shop_id: Uuid,
-) -> Result<Vec<MerchantRoleDetail>, ServiceError> {
-    let roles = merchant_role::list_for_shop(db, shop_id).await?;
-    let role_ids = roles.iter().map(|role| role.id).collect::<Vec<_>>();
-    let rows = merchant_role_permission::find_by_role_ids(db, &role_ids).await?;
-
-    let mut permissions_by_role: HashMap<Uuid, Vec<String>> = HashMap::new();
-    for row in rows {
-        permissions_by_role
-            .entry(row.role_id)
-            .or_default()
-            .push(row.permission);
-    }
-
-    Ok(roles
-        .into_iter()
-        .map(|role| {
-            let permissions = if role.is_protected {
-                vec!["*".to_owned()]
-            } else {
-                permissions_by_role.remove(&role.id).unwrap_or_default()
-            };
-
-            MerchantRoleDetail { role, permissions }
-        })
-        .collect())
 }
 
 pub async fn list_operator_roles(
@@ -125,7 +86,8 @@ pub async fn create_operator_role(
         return Err(ServiceError::Conflict("角色组名称已存在".to_owned()));
     }
 
-    let permissions = validate_permissions(&txn, &input.permissions).await?;
+    let permissions =
+        validate_permissions(&txn, PermissionScope::Operator, &input.permissions).await?;
     let role = operator_role::create(
         &txn,
         NewOperatorRole {
@@ -141,7 +103,10 @@ pub async fn create_operator_role(
     write_audit(
         &txn,
         audit_ctx,
+        PermissionScope::Operator,
+        None,
         ACTION_CREATED,
+        "operator_role",
         role.id,
         json!({ "name": name, "permissions": permissions.clone() }),
     )
@@ -189,7 +154,8 @@ pub async fn update_operator_role(
 
     let permissions = match input.permissions {
         Some(raw_permissions) => {
-            let validated = validate_permissions(&txn, &raw_permissions).await?;
+            let validated =
+                validate_permissions(&txn, PermissionScope::Operator, &raw_permissions).await?;
             operator_role_permission::delete_by_role(&txn, role_id).await?;
             operator_role_permission::insert_many(&txn, role_id, &validated).await?;
             validated
@@ -200,7 +166,10 @@ pub async fn update_operator_role(
     write_audit(
         &txn,
         audit_ctx,
+        PermissionScope::Operator,
+        None,
         ACTION_UPDATED,
+        "operator_role",
         role_id,
         json!({
             "name": updated_role.name.clone(),
@@ -243,7 +212,10 @@ pub async fn delete_operator_role(
     write_audit(
         &txn,
         audit_ctx,
+        PermissionScope::Operator,
+        None,
         ACTION_DELETED,
+        "operator_role",
         role_id,
         json!({ "code": role.code, "name": role.name }),
     )
@@ -253,11 +225,12 @@ pub async fn delete_operator_role(
     Ok(())
 }
 
-async fn validate_permissions<C: sea_orm::ConnectionTrait>(
+pub(crate) async fn validate_permissions<C: sea_orm::ConnectionTrait>(
     db: &C,
+    scope: PermissionScope,
     permissions: &[String],
 ) -> Result<Vec<String>, ServiceError> {
-    let catalog = permission::list_by_scope(db, PermissionScope::Operator).await?;
+    let catalog = permission::list_by_scope(db, scope).await?;
     let assignable = catalog
         .iter()
         .map(|permission| (permission.code.as_str(), permission.assignable))
@@ -283,10 +256,13 @@ async fn validate_permissions<C: sea_orm::ConnectionTrait>(
     Ok(validated)
 }
 
-async fn write_audit<C: sea_orm::ConnectionTrait>(
+pub(crate) async fn write_audit<C: sea_orm::ConnectionTrait>(
     db: &C,
     audit_ctx: &AuditContext,
+    scope: PermissionScope,
+    shop_id: Option<Uuid>,
     action: &str,
+    target_type: &str,
     target_id: Uuid,
     detail: Value,
 ) -> Result<(), ServiceError> {
@@ -294,11 +270,11 @@ async fn write_audit<C: sea_orm::ConnectionTrait>(
         db,
         NewAuditLog {
             id: Uuid::now_v7(),
-            scope: PermissionScope::Operator,
-            shop_id: None,
+            scope,
+            shop_id,
             actor_id: audit_ctx.actor_id,
             action: action.to_owned(),
-            target_type: "operator_role".to_owned(),
+            target_type: target_type.to_owned(),
             target_id: Some(target_id),
             detail,
             ip: audit_ctx.ip.map(|ip| ip.to_string()),
@@ -310,7 +286,7 @@ async fn write_audit<C: sea_orm::ConnectionTrait>(
     Ok(())
 }
 
-fn normalize_name(raw: &str) -> Result<String, ServiceError> {
+pub(crate) fn normalize_name(raw: &str) -> Result<String, ServiceError> {
     let name = raw.trim();
     let length = name.chars().count();
 
@@ -323,11 +299,11 @@ fn normalize_name(raw: &str) -> Result<String, ServiceError> {
     Ok(name.to_owned())
 }
 
-fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, ServiceError> {
+pub(crate) fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, ServiceError> {
     Uuid::parse_str(raw).map_err(|_| ServiceError::InvalidParams(format!("{label}格式不正确")))
 }
 
-fn map_role_unique_error(err: StoreError) -> ServiceError {
+pub(crate) fn map_role_unique_error(err: StoreError) -> ServiceError {
     match &err {
         StoreError::Technical(db_err) if db_err.to_string().contains("duplicate key") => {
             ServiceError::Conflict("角色组名称已存在".to_owned())

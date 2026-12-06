@@ -3,12 +3,15 @@ use uuid::Uuid;
 
 use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::operator_roles::Model as RoleModel;
+use crate::service::merchant_role::{self, CreateMerchantRoleInput, UpdateMerchantRoleInput};
 use crate::service::role::{self, AuditContext, CreateOperatorRoleInput, UpdateOperatorRoleInput};
 
 use super::{
-    CreateOperatorRoleRequest, CreateOperatorRoleResponse, DeleteOperatorRoleRequest,
-    DeleteOperatorRoleResponse, IdentityState, ListMerchantRolesRequest, ListMerchantRolesResponse,
-    ListOperatorRolesRequest, ListOperatorRolesResponse, MerchantRoleItem, OperatorRoleItem,
+    CreateMerchantRoleRequest, CreateMerchantRoleResponse, CreateOperatorRoleRequest,
+    CreateOperatorRoleResponse, DeleteMerchantRoleRequest, DeleteMerchantRoleResponse,
+    DeleteOperatorRoleRequest, DeleteOperatorRoleResponse, IdentityState, ListMerchantRolesRequest,
+    ListMerchantRolesResponse, ListOperatorRolesRequest, ListOperatorRolesResponse,
+    MerchantRoleItem, OperatorRoleItem, UpdateMerchantRoleRequest, UpdateMerchantRoleResponse,
     UpdateOperatorRoleRequest, UpdateOperatorRoleResponse, ok_status, to_business_status,
     to_transport_status,
 };
@@ -42,7 +45,7 @@ pub async fn list_merchant_roles(
     let input = request.into_inner();
     let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
 
-    match role::list_merchant_roles(&grpc.db, shop_id).await {
+    match merchant_role::list_merchant_roles(&grpc.db, shop_id).await {
         Ok(rows) => Ok(Response::new(ListMerchantRolesResponse {
             status: Some(ok_status()),
             roles: rows
@@ -54,6 +57,123 @@ pub async fn list_merchant_roles(
             Some(status) => Ok(Response::new(ListMerchantRolesResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn create_merchant_role(
+    grpc: &IdentityState,
+    request: Request<CreateMerchantRoleRequest>,
+) -> Result<Response<CreateMerchantRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = merchant_role::create_merchant_role(
+        &grpc.db,
+        shop_id,
+        CreateMerchantRoleInput {
+            name: input.name,
+            permissions: input.permissions,
+        },
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(CreateMerchantRoleResponse {
+            status: Some(ok_status()),
+            role: Some(to_merchant_role_item(detail.role, detail.permissions)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(CreateMerchantRoleResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_merchant_role(
+    grpc: &IdentityState,
+    request: Request<UpdateMerchantRoleRequest>,
+) -> Result<Response<UpdateMerchantRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let permissions = if input.update_permissions {
+        Some(input.permissions)
+    } else {
+        None
+    };
+
+    let result = merchant_role::update_merchant_role(
+        &grpc.db,
+        shop_id,
+        &input.role_id,
+        UpdateMerchantRoleInput {
+            name: input.name,
+            permissions,
+        },
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(UpdateMerchantRoleResponse {
+            status: Some(ok_status()),
+            role: Some(to_merchant_role_item(detail.role, detail.permissions)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateMerchantRoleResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn delete_merchant_role(
+    grpc: &IdentityState,
+    request: Request<DeleteMerchantRoleRequest>,
+) -> Result<Response<DeleteMerchantRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result =
+        merchant_role::delete_merchant_role(&grpc.db, shop_id, &input.role_id, &audit_ctx).await;
+
+    match result {
+        Ok(()) => Ok(Response::new(DeleteMerchantRoleResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(DeleteMerchantRoleResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

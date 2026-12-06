@@ -62,6 +62,13 @@ pub async fn count_by_shop<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<
         .await?)
 }
 
+pub async fn count_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<u64, StoreError> {
+    Ok(Merchants::find()
+        .filter(Column::RoleId.eq(role_id))
+        .count(db)
+        .await?)
+}
+
 /// `merchants.username` 是全局唯一，所以 `.one()` 是安全的。
 pub async fn find_by_username<C: ConnectionTrait>(
     db: &C,
