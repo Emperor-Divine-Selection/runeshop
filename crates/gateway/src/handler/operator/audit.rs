@@ -15,6 +15,18 @@ use crate::{
 pub struct AuditLogQuery {
     #[serde(default)]
     pub action: String,
+    #[serde(default)]
+    pub actor_id: String,
+    #[serde(default)]
+    pub shop_id: String,
+    #[serde(default)]
+    pub target_type: String,
+    #[serde(default)]
+    pub target_id: String,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub to: String,
     #[serde(default = "default_page")]
     pub page: u32,
     #[serde(default = "default_page_size")]
@@ -53,6 +65,12 @@ pub async fn list_audit_logs(
         .clone()
         .list_operator_audit_logs(tonic::Request::new(ListAuditLogsRequest {
             action: query.action,
+            actor_id: query.actor_id,
+            shop_id: query.shop_id,
+            target_type: query.target_type,
+            target_id: query.target_id,
+            from: query.from,
+            to: query.to,
             page: query.page,
             page_size: query.page_size,
         }))

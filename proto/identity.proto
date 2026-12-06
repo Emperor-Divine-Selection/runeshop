@@ -767,16 +767,27 @@ message ResetOperatorAccountPasswordResponse {
 }
 
 message ListAuditLogsRequest {
-  string action    = 1; // 空串 = 全部
-  uint32 page      = 2;
-  uint32 page_size = 3;
+  string action      = 1; // 空串 = 全部
+  uint32 page        = 2;
+  uint32 page_size   = 3;
+  string actor_id    = 4; // 空串 = 全部
+  string shop_id     = 5; // 空串 = 全部（仅运营端审计）
+  string target_type = 6; // 空串 = 全部
+  string target_id   = 7; // 空串 = 全部
+  string from        = 8; // RFC3339，空串 = 不限
+  string to          = 9; // RFC3339，空串 = 不限
 }
 
 message ListMerchantAuditLogsRequest {
-  string shop_id   = 1;
-  string action    = 2;
-  uint32 page      = 3;
-  uint32 page_size = 4;
+  string shop_id     = 1;
+  string action      = 2;
+  uint32 page        = 3;
+  uint32 page_size   = 4;
+  string actor_id    = 5;
+  string target_type = 6;
+  string target_id   = 7;
+  string from        = 8;
+  string to          = 9;
 }
 
 message AuditLogItem {

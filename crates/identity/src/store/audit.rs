@@ -1,3 +1,4 @@
+use chrono::{DateTime, FixedOffset};
 use sea_orm::ActiveValue::Set;
 use sea_orm::entity::prelude::Json;
 use sea_orm::{
@@ -48,7 +49,12 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewAuditLog) -> Result<(),
 pub struct AuditFilter {
     pub scope: PermissionScope,
     pub shop_id: Option<Uuid>,
+    pub actor_id: Option<Uuid>,
     pub action: Option<String>,
+    pub target_type: Option<String>,
+    pub target_id: Option<Uuid>,
+    pub from: Option<DateTime<FixedOffset>>,
+    pub to: Option<DateTime<FixedOffset>>,
     pub page: u64,
     pub page_size: u64,
 }
@@ -62,8 +68,23 @@ pub async fn list_page<C: ConnectionTrait>(
     if let Some(shop_id) = filter.shop_id {
         query = query.filter(Column::ShopId.eq(shop_id));
     }
+    if let Some(actor_id) = filter.actor_id {
+        query = query.filter(Column::ActorId.eq(actor_id));
+    }
     if let Some(action) = filter.action.filter(|value| !value.is_empty()) {
         query = query.filter(Column::Action.eq(action));
+    }
+    if let Some(target_type) = filter.target_type.filter(|value| !value.is_empty()) {
+        query = query.filter(Column::TargetType.eq(target_type));
+    }
+    if let Some(target_id) = filter.target_id {
+        query = query.filter(Column::TargetId.eq(target_id));
+    }
+    if let Some(from) = filter.from {
+        query = query.filter(Column::CreatedAt.gte(from));
+    }
+    if let Some(to) = filter.to {
+        query = query.filter(Column::CreatedAt.lte(to));
     }
 
     let total = query.clone().count(db).await?;

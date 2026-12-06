@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+chrono = "0.4.45"
 common = { path = "../common" }
 dotenvy = "0.15.7"
 media = { version = "0.1.0", path = "../media" }

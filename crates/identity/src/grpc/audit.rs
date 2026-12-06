@@ -15,15 +15,19 @@ pub async fn list_operator_audit_logs(
     request: Request<ListAuditLogsRequest>,
 ) -> Result<Response<ListAuditLogsResponse>, Status> {
     let input = request.into_inner();
+    let query = audit::AuditQuery {
+        action: non_empty(input.action),
+        actor_id: non_empty(input.actor_id),
+        shop_id: non_empty(input.shop_id),
+        target_type: non_empty(input.target_type),
+        target_id: non_empty(input.target_id),
+        from: non_empty(input.from),
+        to: non_empty(input.to),
+        page: input.page,
+        page_size: input.page_size,
+    };
 
-    match audit::list_operator(
-        &grpc.db,
-        non_empty(input.action),
-        input.page,
-        input.page_size,
-    )
-    .await
-    {
+    match audit::list_operator(&grpc.db, query).await {
         Ok(page) => Ok(Response::new(ListAuditLogsResponse {
             status: Some(ok_status()),
             logs: page.items.into_iter().map(to_audit_item).collect(),
@@ -48,16 +52,19 @@ pub async fn list_merchant_audit_logs(
     let input = request.into_inner();
     let shop_id = Uuid::parse_str(&input.shop_id)
         .map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))?;
+    let query = audit::AuditQuery {
+        action: non_empty(input.action),
+        actor_id: non_empty(input.actor_id),
+        shop_id: None,
+        target_type: non_empty(input.target_type),
+        target_id: non_empty(input.target_id),
+        from: non_empty(input.from),
+        to: non_empty(input.to),
+        page: input.page,
+        page_size: input.page_size,
+    };
 
-    match audit::list_merchant(
-        &grpc.db,
-        shop_id,
-        non_empty(input.action),
-        input.page,
-        input.page_size,
-    )
-    .await
-    {
+    match audit::list_merchant(&grpc.db, shop_id, query).await {
         Ok(page) => Ok(Response::new(ListAuditLogsResponse {
             status: Some(ok_status()),
             logs: page.items.into_iter().map(to_audit_item).collect(),

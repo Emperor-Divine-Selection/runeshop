@@ -632,15 +632,18 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/audit-logs?action=&page=&page_size=` | operator + `audit.view` | 身份 / 权限 / 店铺审计（`identity_db.audit_logs`）：`data:[{id,scope,shop_id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
-| `GET /operator/catalog-audit-logs?action=&page=&page_size=` | operator + `audit.view` | 内容审计（`catalog_db.catalog_audit_logs`）：`data:[{id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
-| `GET /merchant/audit-logs?action=&page=&page_size=` | merchant + `audit.view` | 同上，只含本店 | `1002` / `1005` |
+| `GET /operator/audit-logs?action=&actor_id=&shop_id=&target_type=&target_id=&from=&to=&page=&page_size=` | operator + `audit.view` | 身份 / 权限 / 店铺审计（`identity_db.audit_logs`）：`data:[{id,scope,shop_id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1003` / `1005` |
+| `GET /operator/catalog-audit-logs?action=&actor_id=&target_type=&target_id=&from=&to=&page=&page_size=` | operator + `audit.view` | 内容审计（`catalog_db.catalog_audit_logs`）：`data:[{id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1003` / `1005` |
+| `GET /merchant/audit-logs?action=&actor_id=&target_type=&target_id=&from=&to=&page=&page_size=` | merchant + `audit.view` | 同上，只含本店 | `1002` / `1003` / `1005` |
 
 - 运营审计只返回 `scope = operator`；商户审计只返回 `scope = merchant AND shop_id = 当前店`
 - 内容审计在 `catalog_db`，与字典写操作**同一事务**；身份审计在 `identity_db`
 - 两份审计不跨库合并：运营页分两个入口查看（聚合查询以后需要再做）
+- 过滤参数都可省略，空串 = 不限制；`shop_id` 只有运营身份审计支持
+- `actor_id` / `shop_id` / `target_id` 非法 UUID → `1003`
+- `from` / `to` 用 RFC3339；格式错误或 `from > to` → `1003`
 - `detail` 返回 JSON 对象，不是字符串
-- `action` 精确匹配，空串 = 全部
+- `action` 精确匹配
 - 按 `created_at DESC, id DESC` 排序，分页进 `meta`
 - 身份审计已覆盖：角色组、运营账号、商户账号冻结 / 解冻、入驻申请通过 / 拒绝、
   重发邀请、店铺冻结 / 解冻
@@ -1600,6 +1603,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       所有写操作与审计同一事务
       `GET /operator/catalog-audit-logs`（`audit.view`），支持 action 过滤 + 分页
       验收：23 条动作全部写入；detail 带旧值 / 新值；reviewer 1005、auditor 可见
+- [x] **5.11.3 审计查询过滤** ✅ 2026-12-06
+      两套审计支持 action / actor_id / target_type / target_id / from / to
+      运营身份审计另支持 shop_id；商户审计固定本店
+      验收：actor / target / shop / 时间过滤命中；非法 UUID / 时间 / 反向区间 → 1003
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

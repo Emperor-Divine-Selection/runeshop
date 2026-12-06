@@ -1,12 +1,13 @@
 use std::net::IpAddr;
 
+use chrono::{DateTime, FixedOffset};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::model::catalog_audit_logs::Model;
 use crate::service::error::ServiceError;
-use crate::store::catalog_audit::{self, NewCatalogAuditLog};
+use crate::store::catalog_audit::{self, AuditFilter, NewCatalogAuditLog};
 
 #[derive(Debug)]
 pub struct AuditContext {
@@ -19,6 +20,18 @@ pub struct AuditContext {
 pub struct AuditPage {
     pub items: Vec<Model>,
     pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+#[derive(Debug)]
+pub struct AuditQuery {
+    pub action: Option<String>,
+    pub actor_id: Option<String>,
+    pub target_type: Option<String>,
+    pub target_id: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub page: u32,
     pub page_size: u32,
 }
@@ -49,17 +62,35 @@ pub async fn record<C: ConnectionTrait>(
     Ok(())
 }
 
-pub async fn list(
-    db: &DatabaseConnection,
-    action: Option<String>,
-    page: u32,
-    page_size: u32,
-) -> Result<AuditPage, ServiceError> {
-    let page = page.max(1);
-    let page_size = page_size.clamp(1, 100);
+pub async fn list(db: &DatabaseConnection, query: AuditQuery) -> Result<AuditPage, ServiceError> {
+    let page = query.page.max(1);
+    let page_size = query.page_size.clamp(1, 100);
+    let actor_id = parse_optional_uuid(query.actor_id, "操作者编号")?;
+    let target_id = parse_optional_uuid(query.target_id, "目标编号")?;
+    let from = parse_optional_time(query.from, "开始时间")?;
+    let to = parse_optional_time(query.to, "结束时间")?;
+    if let (Some(from), Some(to)) = (&from, &to) {
+        if from > to {
+            return Err(ServiceError::InvalidParams(
+                "开始时间不能晚于结束时间".to_owned(),
+            ));
+        }
+    }
 
-    let (items, total) =
-        catalog_audit::list_page(db, action, page as u64, page_size as u64).await?;
+    let (items, total) = catalog_audit::list_page(
+        db,
+        AuditFilter {
+            actor_id,
+            action: normalize(query.action),
+            target_type: normalize(query.target_type),
+            target_id,
+            from,
+            to,
+            page: page as u64,
+            page_size: page_size as u64,
+        },
+    )
+    .await?;
 
     Ok(AuditPage {
         items,
@@ -67,4 +98,32 @@ pub async fn list(
         page,
         page_size,
     })
+}
+
+fn parse_optional_uuid(raw: Option<String>, label: &str) -> Result<Option<Uuid>, ServiceError> {
+    let Some(raw) = normalize(raw) else {
+        return Ok(None);
+    };
+
+    Uuid::parse_str(&raw)
+        .map(Some)
+        .map_err(|_| ServiceError::InvalidParams(format!("{label}格式不正确")))
+}
+
+fn parse_optional_time(
+    raw: Option<String>,
+    label: &str,
+) -> Result<Option<DateTime<FixedOffset>>, ServiceError> {
+    let Some(raw) = normalize(raw) else {
+        return Ok(None);
+    };
+
+    DateTime::parse_from_rfc3339(&raw)
+        .map(Some)
+        .map_err(|_| ServiceError::InvalidParams(format!("{label}格式不正确，需要 RFC3339")))
+}
+
+fn normalize(raw: Option<String>) -> Option<String> {
+    raw.map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }

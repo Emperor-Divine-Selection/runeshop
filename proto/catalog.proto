@@ -824,9 +824,14 @@ message ListProductModerationLogsResponse {
 }
 
 message ListCatalogAuditLogsRequest {
-  string action    = 1; // 空串 = 全部
-  uint32 page      = 2;
-  uint32 page_size = 3;
+  string action      = 1; // 空串 = 全部
+  uint32 page        = 2;
+  uint32 page_size   = 3;
+  string actor_id    = 4; // 空串 = 全部
+  string target_type = 5; // 空串 = 全部
+  string target_id   = 6; // 空串 = 全部
+  string from        = 7; // RFC3339，空串 = 不限
+  string to          = 8; // RFC3339，空串 = 不限
 }
 
 message CatalogAuditLogItem {

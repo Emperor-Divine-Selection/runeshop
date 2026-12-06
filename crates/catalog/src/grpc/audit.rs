@@ -11,15 +11,18 @@ pub async fn list_catalog_audit_logs(
     request: Request<ListCatalogAuditLogsRequest>,
 ) -> Result<Response<ListCatalogAuditLogsResponse>, Status> {
     let input = request.into_inner();
+    let query = audit::AuditQuery {
+        action: non_empty(input.action),
+        actor_id: non_empty(input.actor_id),
+        target_type: non_empty(input.target_type),
+        target_id: non_empty(input.target_id),
+        from: non_empty(input.from),
+        to: non_empty(input.to),
+        page: input.page,
+        page_size: input.page_size,
+    };
 
-    match audit::list(
-        &state.db,
-        non_empty(input.action),
-        input.page,
-        input.page_size,
-    )
-    .await
-    {
+    match audit::list(&state.db, query).await {
         Ok(page) => Ok(Response::new(ListCatalogAuditLogsResponse {
             status: Some(ok_status()),
             logs: page.items.into_iter().map(to_audit_item).collect(),
