@@ -119,10 +119,6 @@ pub async fn count_children<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<u64,
         .await?)
 }
 
-pub async fn has_children<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<bool, StoreError> {
-    Ok(count_children(db, id).await? > 0)
-}
-
 pub async fn count_products_for_category<C: ConnectionTrait>(
     db: &C,
     id: Uuid,

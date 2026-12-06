@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{MethodRouter, delete, get, patch, post},
+    routing::{MethodRouter, get, patch, post},
 };
 use common::role::Role;
 
