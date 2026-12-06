@@ -651,12 +651,19 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `GET /merchant/staff?page=&page_size=` | merchant + `staff.view` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta` | `1002` / `1005` |
 | `POST /merchant/staff` | merchant + `staff.account.manage` | `{username,email,password,role_id}` → 员工 | `1003` 参数 / `1004` 用户名或邮箱占用 / `1005` |
+| `PATCH /merchant/staff/{id}` | merchant + `staff.account.manage` | `{role_id}` → 员工 | `1003` 组不可用 / `1006` 店主或别的店 |
+| `POST /merchant/staff/{id}/disable` | merchant + `staff.account.manage` | 员工（`disabled`） | `1006` 店主或别的店 |
+| `POST /merchant/staff/{id}/enable` | merchant + `staff.account.manage` | 员工（`active`） | `1006` 店主或别的店 |
+| `POST /merchant/staff/{id}/reset-password` | merchant + `staff.account.manage` | `{password}` → `200 + code:0` | `1003` 密码不合规 / `1006` 店主或别的店 |
 
 - 直接建号，不走邮件；`password_hash` 直接落库
 - 只能绑定本店自建组；内置 `owner` 和别家店的组都返回 `1003`
 - `must_change_password = true`；未改密前业务接口返回 `1008`，改密后自动清零
 - `status`：`pending`（还没设密码）/ `active` / `disabled`
-- 建号 + 审计同一事务：`merchant.staff.created`，带 `shop_id`、角色、IP、UA
+- 店主不能被这组接口操作（`1006`）；别的店员工统一 `1006`
+- 换组立即生效（权限每次请求都重新查）；停用 / 重置密码会踢旧 session
+- 重置密码后 `must_change_password = true`，下次登录必须先改密
+- 建号 / 换组 / 停用 / 启用 / 重置密码 + 审计同一事务
 
 ### 商家端角色组（2026-12-06 补）
 
@@ -1481,7 +1488,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `/me` 返回 `must_change_password`；需要权限的接口在未改密前返回 `1008`
       改密成功清零标记 + 踢旧 session
       验收：staff1 未改密 1008；改密后 /me false、业务接口恢复；旧密码 1001、旧 Cookie 1002
-- [ ] **5.8 商户员工 / 权限** ← 当前：换组 / 停用 / 重置密码
+- [x] **5.8.7 员工换组 / 停用 / 启用 / 重置密码** ✅ 2026-12-06
+      `PATCH /merchant/staff/{id}`、`disable|enable`、`reset-password`
+      店主不可操作；别的店 1006；停用 / 重置密码踢旧 session；全部写审计
+      验收：换组权限立即变；停用后旧 Cookie 1002、登录 1002；重置后旧密码 1001、
+            新临时密码登录 1008、改密后恢复
+- [ ] **5.8 商户员工 / 权限** ← 当前：运营账号直接创建（超管侧）
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

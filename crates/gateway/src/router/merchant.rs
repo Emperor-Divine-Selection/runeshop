@@ -213,6 +213,38 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/merchant/staff/{id}",
+            guarded(
+                patch(merchant::update_staff),
+                &state,
+                permission::merchant::STAFF_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/merchant/staff/{id}/disable",
+            guarded(
+                post(merchant::disable_staff),
+                &state,
+                permission::merchant::STAFF_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/merchant/staff/{id}/enable",
+            guarded(
+                post(merchant::enable_staff),
+                &state,
+                permission::merchant::STAFF_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/merchant/staff/{id}/reset-password",
+            guarded(
+                post(merchant::reset_password),
+                &state,
+                permission::merchant::STAFF_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)

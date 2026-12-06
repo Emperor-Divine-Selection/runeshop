@@ -162,6 +162,34 @@ impl identity_service_server::IdentityService for IdentityState {
         staff::create_merchant_staff(self, request).await
     }
 
+    async fn update_merchant_staff(
+        &self,
+        request: Request<UpdateMerchantStaffRequest>,
+    ) -> Result<Response<UpdateMerchantStaffResponse>, Status> {
+        staff::update_merchant_staff(self, request).await
+    }
+
+    async fn disable_merchant_staff(
+        &self,
+        request: Request<SetMerchantStaffStatusRequest>,
+    ) -> Result<Response<SetMerchantStaffStatusResponse>, Status> {
+        staff::disable_merchant_staff(self, request).await
+    }
+
+    async fn enable_merchant_staff(
+        &self,
+        request: Request<SetMerchantStaffStatusRequest>,
+    ) -> Result<Response<SetMerchantStaffStatusResponse>, Status> {
+        staff::enable_merchant_staff(self, request).await
+    }
+
+    async fn reset_merchant_staff_password(
+        &self,
+        request: Request<ResetMerchantStaffPasswordRequest>,
+    ) -> Result<Response<ResetMerchantStaffPasswordResponse>, Status> {
+        staff::reset_merchant_staff_password(self, request).await
+    }
+
     async fn create_operator_role(
         &self,
         request: Request<CreateOperatorRoleRequest>,

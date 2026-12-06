@@ -183,6 +183,53 @@ pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
     Ok(result.rows_affected > 0)
 }
 
+/// 店主给员工重置密码：写新哈希，并强制下次登录改密。
+pub async fn reset_password_hash<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    password_hash: String,
+) -> Result<bool, StoreError> {
+    let result = Merchants::update_many()
+        .col_expr(Column::PasswordHash, Expr::value(password_hash))
+        .col_expr(Column::MustChangePassword, Expr::value(true))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
+}
+
+pub async fn update_role<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    role_id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Merchants::update_many()
+        .col_expr(Column::RoleId, Expr::value(role_id))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn update_status<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    status: MerchantStatus,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Merchants::update_many()
+        .col_expr(Column::Status, Expr::value(status))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
 /// 运营看全部商户；分页 + 可选状态过滤，带店铺名。
 pub async fn list_page<C: ConnectionTrait>(
     db: &C,

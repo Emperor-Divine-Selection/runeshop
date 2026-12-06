@@ -85,6 +85,10 @@ service IdentityService {
   rpc DeleteMerchantRole(DeleteMerchantRoleRequest) returns (DeleteMerchantRoleResponse);
   rpc ListMerchantStaff(ListMerchantStaffRequest) returns (ListMerchantStaffResponse);
   rpc CreateMerchantStaff(CreateMerchantStaffRequest) returns (CreateMerchantStaffResponse);
+  rpc UpdateMerchantStaff(UpdateMerchantStaffRequest) returns (UpdateMerchantStaffResponse);
+  rpc DisableMerchantStaff(SetMerchantStaffStatusRequest) returns (SetMerchantStaffStatusResponse);
+  rpc EnableMerchantStaff(SetMerchantStaffStatusRequest) returns (SetMerchantStaffStatusResponse);
+  rpc ResetMerchantStaffPassword(ResetMerchantStaffPasswordRequest) returns (ResetMerchantStaffPasswordResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -629,6 +633,40 @@ message CreateMerchantStaffRequest {
 message CreateMerchantStaffResponse {
   BusinessStatus    status = 1;
   MerchantStaffItem staff  = 2;
+}
+
+message UpdateMerchantStaffRequest {
+  string shop_id  = 1;
+  string actor_id = 2;
+  string staff_id = 3;
+  string role_id  = 4;
+}
+
+message UpdateMerchantStaffResponse {
+  BusinessStatus    status = 1;
+  MerchantStaffItem staff  = 2;
+}
+
+message SetMerchantStaffStatusRequest {
+  string shop_id  = 1;
+  string actor_id = 2;
+  string staff_id = 3;
+}
+
+message SetMerchantStaffStatusResponse {
+  BusinessStatus    status = 1;
+  MerchantStaffItem staff  = 2;
+}
+
+message ResetMerchantStaffPasswordRequest {
+  string shop_id  = 1;
+  string actor_id = 2;
+  string staff_id = 3;
+  string password = 4;
+}
+
+message ResetMerchantStaffPasswordResponse {
+  BusinessStatus status = 1;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

@@ -7,8 +7,10 @@ use crate::service::staff::{self, CreateStaffInput, StaffListItem};
 
 use super::{
     CreateMerchantStaffRequest, CreateMerchantStaffResponse, IdentityState,
-    ListMerchantStaffRequest, ListMerchantStaffResponse, MerchantStaffItem, ok_status,
-    to_business_status, to_transport_status,
+    ListMerchantStaffRequest, ListMerchantStaffResponse, MerchantStaffItem,
+    ResetMerchantStaffPasswordRequest, ResetMerchantStaffPasswordResponse,
+    SetMerchantStaffStatusRequest, SetMerchantStaffStatusResponse, UpdateMerchantStaffRequest,
+    UpdateMerchantStaffResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn list_merchant_staff(
@@ -77,6 +79,135 @@ pub async fn create_merchant_staff(
             Some(status) => Ok(Response::new(CreateMerchantStaffResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_merchant_staff(
+    grpc: &IdentityState,
+    request: Request<UpdateMerchantStaffRequest>,
+) -> Result<Response<UpdateMerchantStaffResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = staff::update_role(
+        &grpc.db,
+        shop_id,
+        &input.staff_id,
+        &input.role_id,
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(item) => Ok(Response::new(UpdateMerchantStaffResponse {
+            status: Some(ok_status()),
+            staff: Some(to_staff_item(grpc, item)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateMerchantStaffResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn disable_merchant_staff(
+    grpc: &IdentityState,
+    request: Request<SetMerchantStaffStatusRequest>,
+) -> Result<Response<SetMerchantStaffStatusResponse>, Status> {
+    set_merchant_staff_status(grpc, request, false).await
+}
+
+pub async fn enable_merchant_staff(
+    grpc: &IdentityState,
+    request: Request<SetMerchantStaffStatusRequest>,
+) -> Result<Response<SetMerchantStaffStatusResponse>, Status> {
+    set_merchant_staff_status(grpc, request, true).await
+}
+
+async fn set_merchant_staff_status(
+    grpc: &IdentityState,
+    request: Request<SetMerchantStaffStatusRequest>,
+    enabled: bool,
+) -> Result<Response<SetMerchantStaffStatusResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = staff::set_status(
+        &grpc.db,
+        &grpc.sessions,
+        shop_id,
+        &input.staff_id,
+        enabled,
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(item) => Ok(Response::new(SetMerchantStaffStatusResponse {
+            status: Some(ok_status()),
+            staff: Some(to_staff_item(grpc, item)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(SetMerchantStaffStatusResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn reset_merchant_staff_password(
+    grpc: &IdentityState,
+    request: Request<ResetMerchantStaffPasswordRequest>,
+) -> Result<Response<ResetMerchantStaffPasswordResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = staff::reset_password(
+        &grpc.db,
+        &grpc.sessions,
+        shop_id,
+        &input.staff_id,
+        &input.password,
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ResetMerchantStaffPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ResetMerchantStaffPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },
