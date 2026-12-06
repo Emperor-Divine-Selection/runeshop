@@ -1,4 +1,4 @@
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder};
 use uuid::Uuid;
 
 use crate::model::merchant_roles::{Column, Model};
@@ -17,6 +17,23 @@ pub async fn find_builtin_by_code<C: ConnectionTrait>(
         .filter(Column::ShopId.is_null())
         .filter(Column::Code.eq(code))
         .one(db)
+        .await?)
+}
+
+/// 本店可用角色：内置 owner + 本店自建组。
+pub async fn list_for_shop<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+) -> Result<Vec<Model>, StoreError> {
+    Ok(MerchantRoles::find()
+        .filter(
+            Condition::any()
+                .add(Column::ShopId.eq(shop_id))
+                .add(Column::ShopId.is_null()),
+        )
+        .order_by_desc(Column::IsProtected)
+        .order_by_asc(Column::Name)
+        .all(db)
         .await?)
 }
 

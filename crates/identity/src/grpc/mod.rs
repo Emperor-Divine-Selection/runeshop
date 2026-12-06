@@ -119,6 +119,13 @@ impl identity_service_server::IdentityService for IdentityState {
         role::list_operator_roles(self, request).await
     }
 
+    async fn list_merchant_roles(
+        &self,
+        request: Request<ListMerchantRolesRequest>,
+    ) -> Result<Response<ListMerchantRolesResponse>, Status> {
+        role::list_merchant_roles(self, request).await
+    }
+
     async fn create_operator_role(
         &self,
         request: Request<CreateOperatorRoleRequest>,

@@ -6,6 +6,7 @@ mod dictionary;
 mod password;
 mod product;
 mod profile;
+mod role;
 mod shop;
 
 pub use application::*;
@@ -15,4 +16,5 @@ pub use dictionary::*;
 pub use password::*;
 pub use product::*;
 pub use profile::*;
+pub use role::*;
 pub use shop::*;

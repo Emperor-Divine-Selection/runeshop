@@ -5,13 +5,16 @@ use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::operator_roles::Model as RoleModel;
 use crate::model::sea_orm_active_enums::PermissionScope;
 use crate::service::error::ServiceError;
 use crate::store::audit::{self, NewAuditLog};
 use crate::store::error::StoreError;
 use crate::store::operator_role::{self, NewOperatorRole};
-use crate::store::{operator, operator_role_permission, permission};
+use crate::store::{
+    merchant_role, merchant_role_permission, operator, operator_role_permission, permission,
+};
 
 const ACTION_CREATED: &str = "operator.role.created";
 const ACTION_UPDATED: &str = "operator.role.updated";
@@ -43,6 +46,42 @@ pub struct UpdateOperatorRoleInput {
 pub struct OperatorRoleDetail {
     pub role: RoleModel,
     pub permissions: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct MerchantRoleDetail {
+    pub role: MerchantRoleModel,
+    pub permissions: Vec<String>,
+}
+
+pub async fn list_merchant_roles(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+) -> Result<Vec<MerchantRoleDetail>, ServiceError> {
+    let roles = merchant_role::list_for_shop(db, shop_id).await?;
+    let role_ids = roles.iter().map(|role| role.id).collect::<Vec<_>>();
+    let rows = merchant_role_permission::find_by_role_ids(db, &role_ids).await?;
+
+    let mut permissions_by_role: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for row in rows {
+        permissions_by_role
+            .entry(row.role_id)
+            .or_default()
+            .push(row.permission);
+    }
+
+    Ok(roles
+        .into_iter()
+        .map(|role| {
+            let permissions = if role.is_protected {
+                vec!["*".to_owned()]
+            } else {
+                permissions_by_role.remove(&role.id).unwrap_or_default()
+            };
+
+            MerchantRoleDetail { role, permissions }
+        })
+        .collect())
 }
 
 pub async fn list_operator_roles(

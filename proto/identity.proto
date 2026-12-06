@@ -79,6 +79,7 @@ service IdentityService {
   rpc CreateOperatorRole(CreateOperatorRoleRequest) returns (CreateOperatorRoleResponse);
   rpc UpdateOperatorRole(UpdateOperatorRoleRequest) returns (UpdateOperatorRoleResponse);
   rpc DeleteOperatorRole(DeleteOperatorRoleRequest) returns (DeleteOperatorRoleResponse);
+  rpc ListMerchantRoles(ListMerchantRolesRequest) returns (ListMerchantRolesResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -521,6 +522,26 @@ message DeleteOperatorRoleRequest {
 
 message DeleteOperatorRoleResponse {
   BusinessStatus status = 1;
+}
+
+// shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）
+message ListMerchantRolesRequest {
+  string shop_id = 1;
+}
+
+message MerchantRoleItem {
+  string          id           = 1;
+  string          code         = 2;
+  string          name         = 3;
+  bool            is_protected = 4;
+  repeated string permissions  = 5;
+  string          created_at   = 6;
+  string          updated_at   = 7;
+}
+
+message ListMerchantRolesResponse {
+  BusinessStatus            status = 1;
+  repeated MerchantRoleItem roles  = 2;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

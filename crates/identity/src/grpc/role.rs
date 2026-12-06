@@ -1,14 +1,16 @@
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::operator_roles::Model as RoleModel;
 use crate::service::role::{self, AuditContext, CreateOperatorRoleInput, UpdateOperatorRoleInput};
 
 use super::{
     CreateOperatorRoleRequest, CreateOperatorRoleResponse, DeleteOperatorRoleRequest,
-    DeleteOperatorRoleResponse, IdentityState, ListOperatorRolesRequest, ListOperatorRolesResponse,
-    OperatorRoleItem, UpdateOperatorRoleRequest, UpdateOperatorRoleResponse, ok_status,
-    to_business_status, to_transport_status,
+    DeleteOperatorRoleResponse, IdentityState, ListMerchantRolesRequest, ListMerchantRolesResponse,
+    ListOperatorRolesRequest, ListOperatorRolesResponse, MerchantRoleItem, OperatorRoleItem,
+    UpdateOperatorRoleRequest, UpdateOperatorRoleResponse, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn list_operator_roles(
@@ -25,6 +27,31 @@ pub async fn list_operator_roles(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ListOperatorRolesResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn list_merchant_roles(
+    grpc: &IdentityState,
+    request: Request<ListMerchantRolesRequest>,
+) -> Result<Response<ListMerchantRolesResponse>, Status> {
+    let input = request.into_inner();
+    let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
+
+    match role::list_merchant_roles(&grpc.db, shop_id).await {
+        Ok(rows) => Ok(Response::new(ListMerchantRolesResponse {
+            status: Some(ok_status()),
+            roles: rows
+                .into_iter()
+                .map(|detail| to_merchant_role_item(detail.role, detail.permissions))
+                .collect(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListMerchantRolesResponse {
                 status: Some(status),
                 ..Default::default()
             })),
@@ -150,6 +177,18 @@ fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, Status> {
 
 fn to_role_item(role: RoleModel, permissions: Vec<String>) -> OperatorRoleItem {
     OperatorRoleItem {
+        id: role.id.to_string(),
+        code: role.code,
+        name: role.name,
+        is_protected: role.is_protected,
+        permissions,
+        created_at: role.created_at.to_rfc3339(),
+        updated_at: role.updated_at.to_rfc3339(),
+    }
+}
+
+fn to_merchant_role_item(role: MerchantRoleModel, permissions: Vec<String>) -> MerchantRoleItem {
+    MerchantRoleItem {
         id: role.id.to_string(),
         code: role.code,
         name: role.name,

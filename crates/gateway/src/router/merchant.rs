@@ -166,6 +166,22 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             ),
         )
         .route(
+            "/merchant/permissions",
+            guarded(
+                get(merchant::list_permissions),
+                &state,
+                permission::merchant::STAFF_ROLE_MANAGE,
+            ),
+        )
+        .route(
+            "/merchant/roles",
+            guarded(
+                get(merchant::list_roles),
+                &state,
+                permission::merchant::STAFF_ROLE_MANAGE,
+            ),
+        )
+        .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)
