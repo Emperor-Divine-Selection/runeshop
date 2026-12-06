@@ -36,6 +36,13 @@ service CatalogService {
   rpc CreateSpecValue(CreateSpecValueRequest) returns (CreateSpecValueResponse);
   rpc UpdateSpecValue(UpdateSpecValueRequest) returns (UpdateSpecValueResponse);
   rpc DeleteSpecValue(DeleteSpecValueRequest) returns (DeleteSpecValueResponse);
+  rpc ListAttributes(ListAttributesRequest) returns (ListAttributesResponse);
+  rpc CreateAttribute(CreateAttributeRequest) returns (CreateAttributeResponse);
+  rpc UpdateAttribute(UpdateAttributeRequest) returns (UpdateAttributeResponse);
+  rpc DeleteAttribute(DeleteAttributeRequest) returns (DeleteAttributeResponse);
+  rpc CreateAttributeOption(CreateAttributeOptionRequest) returns (CreateAttributeOptionResponse);
+  rpc UpdateAttributeOption(UpdateAttributeOptionRequest) returns (UpdateAttributeOptionResponse);
+  rpc DeleteAttributeOption(DeleteAttributeOptionRequest) returns (DeleteAttributeOptionResponse);
   rpc PublishProduct(PublishProductRequest) returns (PublishProductResponse);
   rpc OffShelfProduct(OffShelfProductRequest) returns (OffShelfProductResponse);
   rpc UploadProductImage(UploadProductImageRequest) returns (UploadProductImageResponse);
@@ -498,5 +505,99 @@ message DeleteSpecValueRequest {
 }
 
 message DeleteSpecValueResponse {
+  BusinessStatus status = 1;
+}
+
+message AttributeOptionItem {
+  string id           = 1;
+  string attribute_id = 2;
+  string value        = 3;
+  int32  sort_order   = 4;
+  string created_at   = 5;
+  string updated_at   = 6;
+}
+
+message AttributeItem {
+  string id           = 1;
+  string category_id  = 2;
+  string name         = 3;
+  string input_type   = 4; // text / number / select
+  bool   is_required  = 5;
+  int32  sort_order   = 6;
+  repeated AttributeOptionItem options = 7;
+  string created_at   = 8;
+  string updated_at   = 9;
+}
+
+message ListAttributesRequest {
+  string category_id = 1;
+}
+
+message ListAttributesResponse {
+  BusinessStatus status = 1;
+  repeated AttributeItem attributes = 2;
+}
+
+message CreateAttributeRequest {
+  string category_id = 1;
+  string name        = 2;
+  string input_type  = 3;
+  bool   is_required = 4;
+  int32  sort_order  = 5;
+}
+
+message CreateAttributeResponse {
+  BusinessStatus status    = 1;
+  AttributeItem  attribute = 2;
+}
+
+message UpdateAttributeRequest {
+  string          attribute_id = 1;
+  optional string name         = 2;
+  optional string input_type   = 3;
+  optional bool   is_required  = 4;
+  optional int32  sort_order   = 5;
+}
+
+message UpdateAttributeResponse {
+  BusinessStatus status    = 1;
+  AttributeItem  attribute = 2;
+}
+
+message DeleteAttributeRequest {
+  string attribute_id = 1;
+}
+
+message DeleteAttributeResponse {
+  BusinessStatus status = 1;
+}
+
+message CreateAttributeOptionRequest {
+  string attribute_id = 1;
+  string value        = 2;
+  int32  sort_order   = 3;
+}
+
+message CreateAttributeOptionResponse {
+  BusinessStatus    status = 1;
+  AttributeOptionItem option = 2;
+}
+
+message UpdateAttributeOptionRequest {
+  string          option_id  = 1;
+  optional string value      = 2;
+  optional int32  sort_order = 3;
+}
+
+message UpdateAttributeOptionResponse {
+  BusinessStatus    status = 1;
+  AttributeOptionItem option = 2;
+}
+
+message DeleteAttributeOptionRequest {
+  string option_id = 1;
+}
+
+message DeleteAttributeOptionResponse {
   BusinessStatus status = 1;
 }

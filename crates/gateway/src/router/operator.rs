@@ -199,6 +199,38 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 "spec.manage",
             ),
         )
+        .route(
+            "/operator/categories/{id}/attributes",
+            guarded(
+                get(operator::list_attributes).post(operator::create_attribute),
+                &state,
+                "attribute.manage",
+            ),
+        )
+        .route(
+            "/operator/attributes/{id}",
+            guarded(
+                patch(operator::update_attribute).delete(operator::delete_attribute),
+                &state,
+                "attribute.manage",
+            ),
+        )
+        .route(
+            "/operator/attributes/{id}/options",
+            guarded(
+                post(operator::create_attribute_option),
+                &state,
+                "attribute.manage",
+            ),
+        )
+        .route(
+            "/operator/attribute-options/{id}",
+            guarded(
+                patch(operator::update_attribute_option).delete(operator::delete_attribute_option),
+                &state,
+                "attribute.manage",
+            ),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

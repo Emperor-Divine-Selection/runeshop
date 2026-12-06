@@ -1,4 +1,5 @@
 mod application;
+mod attribute;
 mod auth;
 mod avatar;
 mod brand;
@@ -10,6 +11,7 @@ mod shop;
 mod spec;
 
 pub use application::*;
+pub use attribute::*;
 pub use auth::*;
 pub use avatar::*;
 pub use brand::*;

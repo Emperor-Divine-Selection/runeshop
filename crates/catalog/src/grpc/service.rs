@@ -1,18 +1,23 @@
 use tonic::{Request, Response, Status};
 
 use super::{
-    CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest, CreateCategoryResponse,
-    CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest, CreateSpecGroupResponse,
-    CreateSpecValueRequest, CreateSpecValueResponse, DeleteBrandRequest, DeleteBrandResponse,
-    DeleteCategoryRequest, DeleteCategoryResponse, DeleteSpecGroupRequest, DeleteSpecGroupResponse,
+    CreateAttributeOptionRequest, CreateAttributeOptionResponse, CreateAttributeRequest,
+    CreateAttributeResponse, CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest,
+    CreateCategoryResponse, CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest,
+    CreateSpecGroupResponse, CreateSpecValueRequest, CreateSpecValueResponse,
+    DeleteAttributeOptionRequest, DeleteAttributeOptionResponse, DeleteAttributeRequest,
+    DeleteAttributeResponse, DeleteBrandRequest, DeleteBrandResponse, DeleteCategoryRequest,
+    DeleteCategoryResponse, DeleteSpecGroupRequest, DeleteSpecGroupResponse,
     DeleteSpecValueRequest, DeleteSpecValueResponse, GetMerchantProductRequest,
     GetMerchantProductResponse, GetPublicProductRequest, GetPublicProductResponse,
-    ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest, ListCategoriesResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
-    ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
-    MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
-    PublishProductResponse, SetBrandStatusRequest, SetBrandStatusResponse,
-    SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateBrandRequest, UpdateBrandResponse,
+    ListAttributesRequest, ListAttributesResponse, ListBrandsRequest, ListBrandsResponse,
+    ListCategoriesRequest, ListCategoriesResponse, ListMerchantProductsRequest,
+    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
+    ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
+    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    SetBrandStatusRequest, SetBrandStatusResponse, SetCategoryStatusRequest,
+    SetCategoryStatusResponse, UpdateAttributeOptionRequest, UpdateAttributeOptionResponse,
+    UpdateAttributeRequest, UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse,
     UpdateCategoryRequest, UpdateCategoryResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
     UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
     UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
@@ -210,5 +215,54 @@ impl CatalogService for CatalogState {
         request: Request<DeleteSpecValueRequest>,
     ) -> Result<Response<DeleteSpecValueResponse>, Status> {
         super::spec::delete_spec_value(self, request).await
+    }
+
+    async fn list_attributes(
+        &self,
+        request: Request<ListAttributesRequest>,
+    ) -> Result<Response<ListAttributesResponse>, Status> {
+        super::attribute::list_attributes(self, request).await
+    }
+
+    async fn create_attribute(
+        &self,
+        request: Request<CreateAttributeRequest>,
+    ) -> Result<Response<CreateAttributeResponse>, Status> {
+        super::attribute::create_attribute(self, request).await
+    }
+
+    async fn update_attribute(
+        &self,
+        request: Request<UpdateAttributeRequest>,
+    ) -> Result<Response<UpdateAttributeResponse>, Status> {
+        super::attribute::update_attribute(self, request).await
+    }
+
+    async fn delete_attribute(
+        &self,
+        request: Request<DeleteAttributeRequest>,
+    ) -> Result<Response<DeleteAttributeResponse>, Status> {
+        super::attribute::delete_attribute(self, request).await
+    }
+
+    async fn create_attribute_option(
+        &self,
+        request: Request<CreateAttributeOptionRequest>,
+    ) -> Result<Response<CreateAttributeOptionResponse>, Status> {
+        super::attribute::create_attribute_option(self, request).await
+    }
+
+    async fn update_attribute_option(
+        &self,
+        request: Request<UpdateAttributeOptionRequest>,
+    ) -> Result<Response<UpdateAttributeOptionResponse>, Status> {
+        super::attribute::update_attribute_option(self, request).await
+    }
+
+    async fn delete_attribute_option(
+        &self,
+        request: Request<DeleteAttributeOptionRequest>,
+    ) -> Result<Response<DeleteAttributeOptionResponse>, Status> {
+        super::attribute::delete_attribute_option(self, request).await
     }
 }
