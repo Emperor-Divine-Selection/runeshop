@@ -23,11 +23,11 @@ use super::{
     SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateAttributeOptionRequest,
     UpdateAttributeOptionResponse, UpdateAttributeRequest, UpdateAttributeResponse,
     UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
-    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UpdateProductSkuRequest,
-    UpdateProductSkuResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
-    UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
-    UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
-    catalog_service_server::CatalogService,
+    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UpdateProductSkuPriceRequest,
+    UpdateProductSkuPriceResponse, UpdateProductSkuRequest, UpdateProductSkuResponse,
+    UpdateSpecGroupRequest, UpdateSpecGroupResponse, UpdateSpecValueRequest,
+    UpdateSpecValueResponse, UploadBrandLogoRequest, UploadBrandLogoResponse,
+    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -74,6 +74,13 @@ impl CatalogService for CatalogState {
         request: Request<UpdateProductSkuRequest>,
     ) -> Result<Response<UpdateProductSkuResponse>, Status> {
         super::product::update_product_sku(self, request).await
+    }
+
+    async fn update_product_sku_price(
+        &self,
+        request: Request<UpdateProductSkuPriceRequest>,
+    ) -> Result<Response<UpdateProductSkuPriceResponse>, Status> {
+        super::product::update_product_sku_price(self, request).await
     }
 
     async fn delete_product_sku(

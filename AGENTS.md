@@ -82,7 +82,7 @@
 - catalog 完整商品域：类目、品牌、SPU、图集、规格、SKU、价格、参数（12 张表）
 - 商品创建：`POST /merchant/products` + `POST /merchant/products/images`（图片 / SKU / 参数一个事务）
 - 商品编辑：名称 / 副标题 / 描述 / 品牌 / 参数整体替换；商品图整体替换
-- SKU 管理：新增 / 改价 / 改状态 / 删除；规格组合创建后不可变，至少保留一个
+- SKU 管理：新增 / 改编码和状态 / 单独改价 / 删除；规格组合创建后不可变，至少保留一个
 - 商品归档 / 恢复：`archived_at` 软删除；归档商品禁止编辑 / 上下架 / SKU 操作
 - 商品上下架：`POST /merchant/products/{id}/publish|off-shelf`（幂等，上架前重新校验）
 - 商家端商品读：`GET /merchant/products`、`GET /merchant/products/{id}`（含归档筛选）
@@ -645,7 +645,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `PATCH /merchant/products/{id}/attributes` | merchant + `product.manage` | `{attributes[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
 | `PUT /merchant/products/{id}/images` | merchant + `product.manage` | `{images[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
 | `POST /merchant/products/{id}/skus` | merchant + `product.manage` | SKU 规格组合 + 价格 | 完整商品详情 | `1002` / `1003` 组合重复 / `1006` |
-| `PATCH /merchant/skus/{id}` | merchant + `product.manage` | `{code?,price_cents?,original_price_cents?,status?}` | 完整商品详情 | `1002` / `1003` / `1006` |
+| `PATCH /merchant/skus/{id}` | merchant + `product.sku.manage` | `{sku_code?,status?}` | 完整商品详情 | `1002` / `1003` / `1006` |
+| `PATCH /merchant/skus/{id}/price` | merchant + `product.price.edit` | `{price_cents?,original_price_cents?}`（0 = 清空划线价） | 完整商品详情 | `1002` / `1003` / `1006` |
 | `DELETE /merchant/skus/{id}` | merchant + `product.manage` | 无 | 完整商品详情 | `1002` / `1006` 最后一个 SKU |
 | `POST /merchant/products/{id}/archive` | merchant + `product.manage` | 无 | 详情 + `archived:true` | `1002` / `1006` |
 | `POST /merchant/products/{id}/restore` | merchant + `product.manage` | 无 | 详情 + `archived:false` | `1002` / `1006` |
@@ -1367,7 +1368,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       权限：`category.manage` / `brand.manage` / `spec.manage` / `attribute.manage`
 - [x] **5.6 商户端商品编辑 / 图片 / SKU / 归档** ✅ 2026-12-06
       编辑名称 / 副标题 / 描述 / 品牌；参数整体替换；图集整体替换（旧对象提交后清理）
-      SKU 增删改：规格组合不可变、改价 / 状态、至少保留一个
+      SKU 增删改：规格组合不可变、改编码 / 状态、单独改价、至少保留一个
       归档 `archived_at` 软删除 + 恢复；归档商品禁止编辑 / 上下架 / SKU 操作
       验收：编辑 / 参数 / 图集生效；SKU 组合重复 1003；最后一个 SKU 不能删；
             归档 / 恢复幂等；归档后公开列表归零

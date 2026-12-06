@@ -13,8 +13,8 @@ use crate::{
         CreateProductRequest, CreateProductSku, DeleteProductSkuRequest, GetMerchantProductRequest,
         ListMerchantProductsRequest, MerchantProductDetail, OffShelfProductRequest,
         PublishProductRequest, ReplaceProductAttributesRequest, ReplaceProductImagesRequest,
-        RestoreProductRequest, UpdateMerchantProductRequest, UpdateProductSkuRequest,
-        UploadProductImageRequest,
+        RestoreProductRequest, UpdateMerchantProductRequest, UpdateProductSkuPriceRequest,
+        UpdateProductSkuRequest, UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -701,12 +701,16 @@ pub struct UpdateSkuBody {
     #[serde(default)]
     pub sku_code: Option<String>,
     #[serde(default)]
+    pub status: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateSkuPriceBody {
+    #[serde(default)]
     pub price_cents: Option<i32>,
     /// 0 = 清空划线价
     #[serde(default)]
     pub original_price_cents: Option<i32>,
-    #[serde(default)]
-    pub status: Option<String>,
 }
 
 pub async fn update_product_sku(
@@ -723,8 +727,6 @@ pub async fn update_product_sku(
     let mut request = tonic::Request::new(UpdateProductSkuRequest {
         sku_id,
         sku_code: body.sku_code,
-        price_cents: body.price_cents,
-        original_price_cents: body.original_price_cents,
         sku_status: body.status,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
@@ -733,6 +735,34 @@ pub async fn update_product_sku(
         .catalog
         .clone()
         .update_product_sku(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+pub async fn update_product_sku_price(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(sku_id): Path<String>,
+    ApiJson(body): ApiJson<UpdateSkuPriceBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(UpdateProductSkuPriceRequest {
+        sku_id,
+        price_cents: body.price_cents,
+        original_price_cents: body.original_price_cents,
+    });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .update_product_sku_price(request)
         .await?
         .into_inner();
 

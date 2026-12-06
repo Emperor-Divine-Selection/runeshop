@@ -18,6 +18,7 @@ service CatalogService {
   rpc ReplaceProductImages(ReplaceProductImagesRequest) returns (ReplaceProductImagesResponse);
   rpc AddProductSku(AddProductSkuRequest) returns (AddProductSkuResponse);
   rpc UpdateProductSku(UpdateProductSkuRequest) returns (UpdateProductSkuResponse);
+  rpc UpdateProductSkuPrice(UpdateProductSkuPriceRequest) returns (UpdateProductSkuPriceResponse);
   rpc DeleteProductSku(DeleteProductSkuRequest) returns (DeleteProductSkuResponse);
   rpc ArchiveProduct(ArchiveProductRequest) returns (ArchiveProductResponse);
   rpc RestoreProduct(RestoreProductRequest) returns (RestoreProductResponse);
@@ -148,14 +149,24 @@ message AddProductSkuResponse {
 }
 
 message UpdateProductSkuRequest {
-  string          sku_id              = 1;
-  optional string sku_code            = 2; // 空串 = 清空
-  optional int32  price_cents         = 3;
-  optional int32  original_price_cents = 4; // 0 = 清空
-  optional string sku_status          = 5; // on_sale / off_shelf
+  string          sku_id     = 1;
+  optional string sku_code   = 2; // 空串 = 清空
+  reserved 3, 4;                  // 原 price_cents / original_price_cents，已拆到 UpdateProductSkuPrice
+  optional string sku_status = 5; // on_sale / off_shelf
 }
 
 message UpdateProductSkuResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message UpdateProductSkuPriceRequest {
+  string         sku_id               = 1;
+  optional int32 price_cents          = 2;
+  optional int32 original_price_cents = 3; // 0 = 清空
+}
+
+message UpdateProductSkuPriceResponse {
   BusinessStatus        status  = 1;
   MerchantProductDetail product = 2;
 }

@@ -66,18 +66,30 @@ pub async fn update_fields<C: ConnectionTrait>(
     db: &C,
     id: Uuid,
     sku_code: Option<String>,
-    price_cents: i32,
-    original_price_cents: Option<i32>,
     status: SkuStatus,
 ) -> Result<Option<Model>, StoreError> {
     let rows = ProductSkus::update_many()
         .col_expr(Column::SkuCode, Expr::value(sku_code))
+        .col_expr(Column::Status, Expr::value(status.to_value()))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn update_price_fields<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    price_cents: i32,
+    original_price_cents: Option<i32>,
+) -> Result<Option<Model>, StoreError> {
+    let rows = ProductSkus::update_many()
         .col_expr(Column::PriceCents, Expr::value(price_cents))
         .col_expr(
             Column::OriginalPriceCents,
             Expr::value(original_price_cents),
         )
-        .col_expr(Column::Status, Expr::value(status.to_value()))
         .filter(Column::Id.eq(id))
         .exec_with_returning(db)
         .await?;

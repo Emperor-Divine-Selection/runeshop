@@ -18,13 +18,15 @@ use super::{
     PublishProductRequest, PublishProductResponse, ReplaceProductAttributesRequest,
     ReplaceProductAttributesResponse, ReplaceProductImagesRequest, ReplaceProductImagesResponse,
     RestoreProductRequest, RestoreProductResponse, UpdateMerchantProductRequest,
-    UpdateMerchantProductResponse, UpdateProductSkuRequest, UpdateProductSkuResponse,
-    UploadProductImageRequest, UploadProductImageResponse,
+    UpdateMerchantProductResponse, UpdateProductSkuPriceRequest, UpdateProductSkuPriceResponse,
+    UpdateProductSkuRequest, UpdateProductSkuResponse, UploadProductImageRequest,
+    UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
     self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
     CreateProductSkuInput, ListProductsInput, UpdateProductInput, UpdateSkuInput,
+    UpdateSkuPriceInput,
 };
 use crate::state::CatalogState;
 use mapping::to_product_detail;
@@ -253,8 +255,6 @@ pub(super) async fn update_product_sku(
         &input.sku_id,
         UpdateSkuInput {
             sku_code: input.sku_code,
-            price_cents: input.price_cents,
-            original_price_cents: input.original_price_cents,
             status: input.sku_status,
         },
     )
@@ -267,6 +267,43 @@ pub(super) async fn update_product_sku(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(UpdateProductSkuResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn update_product_sku_price(
+    state: &CatalogState,
+    request: Request<UpdateProductSkuPriceRequest>,
+) -> Result<Response<UpdateProductSkuPriceResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "编辑 SKU 价格");
+
+    let result = product::update_sku_price(
+        &state.db,
+        shop_id,
+        &input.sku_id,
+        UpdateSkuPriceInput {
+            price_cents: input.price_cents,
+            original_price_cents: input.original_price_cents,
+        },
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(UpdateProductSkuPriceResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateProductSkuPriceResponse {
                 status: Some(status),
                 ..Default::default()
             })),

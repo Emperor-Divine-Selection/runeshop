@@ -12,7 +12,6 @@ use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
 use crate::transport::extract::MAX_IMAGE_BYTES;
 
-const PRODUCT_MANAGE: &str = "product.manage";
 const SHOP_PROFILE: &str = "shop.profile";
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
@@ -71,11 +70,24 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/skus/{id}",
-            guarded(patch(merchant::update_product_sku), &state, PRODUCT_MANAGE).merge(guarded(
+            guarded(
+                patch(merchant::update_product_sku),
+                &state,
+                permission::merchant::PRODUCT_SKU_MANAGE,
+            )
+            .merge(guarded(
                 delete(merchant::delete_product_sku),
                 &state,
                 permission::merchant::PRODUCT_SKU_MANAGE,
             )),
+        )
+        .route(
+            "/merchant/skus/{id}/price",
+            guarded(
+                patch(merchant::update_product_sku_price),
+                &state,
+                permission::merchant::PRODUCT_PRICE_EDIT,
+            ),
         )
         .route(
             "/merchant/products/{id}/archive",

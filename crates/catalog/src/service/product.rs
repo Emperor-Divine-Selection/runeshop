@@ -70,10 +70,15 @@ pub struct UpdateProductInput {
 #[derive(Debug)]
 pub struct UpdateSkuInput {
     pub sku_code: Option<String>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct UpdateSkuPriceInput {
+    /// `None` = 不修改
     pub price_cents: Option<i32>,
     /// `None` = 不修改；`Some(0)` = 清空划线价
     pub original_price_cents: Option<i32>,
-    pub status: Option<String>,
 }
 
 #[derive(Debug)]
@@ -462,22 +467,6 @@ pub async fn update_sku(
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
     ensure_not_archived(&product)?;
 
-    let price_cents = input.price_cents.unwrap_or(sku.price_cents);
-    if price_cents < 0 {
-        return Err(ServiceError::InvalidParams("价格不能为负".to_owned()));
-    }
-
-    let original_price_cents = match input.original_price_cents {
-        Some(0) => None,
-        Some(value) => Some(value),
-        None => sku.original_price_cents,
-    };
-    if let Some(original) = original_price_cents {
-        if original < price_cents {
-            return Err(ServiceError::InvalidParams("划线价不能低于现价".to_owned()));
-        }
-    }
-
     let sku_code = match input.sku_code {
         Some(raw) => {
             let code = normalize_optional(Some(raw));
@@ -510,16 +499,47 @@ pub async fn update_sku(
         None => sku.status.clone(),
     };
 
-    product_sku::update_fields(
-        db,
-        sku_id,
-        sku_code,
-        price_cents,
-        original_price_cents,
-        status,
-    )
-    .await?
-    .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+    product_sku::update_fields(db, sku_id, sku_code, status)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+
+    get_product(db, shop_id, &product.id.to_string()).await
+}
+
+pub async fn update_sku_price(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_sku_id: &str,
+    input: UpdateSkuPriceInput,
+) -> Result<ProductDetail, ServiceError> {
+    let sku_id = parse_uuid(raw_sku_id, "SKU 编号")?;
+    let sku = product_sku::find_by_id(db, sku_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+    let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
+
+    let price_cents = input.price_cents.unwrap_or(sku.price_cents);
+    if price_cents < 0 {
+        return Err(ServiceError::InvalidParams("价格不能为负".to_owned()));
+    }
+
+    let original_price_cents = match input.original_price_cents {
+        Some(0) => None,
+        Some(value) => Some(value),
+        None => sku.original_price_cents,
+    };
+    if let Some(original) = original_price_cents {
+        if original < price_cents {
+            return Err(ServiceError::InvalidParams("划线价不能低于现价".to_owned()));
+        }
+    }
+
+    product_sku::update_price_fields(db, sku_id, price_cents, original_price_cents)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
 
     get_product(db, shop_id, &product.id.to_string()).await
 }
