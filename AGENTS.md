@@ -632,16 +632,21 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/audit-logs?action=&page=&page_size=` | operator + `audit.view` | `data:[{id,scope,shop_id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
+| `GET /operator/audit-logs?action=&page=&page_size=` | operator + `audit.view` | 身份 / 权限 / 店铺审计（`identity_db.audit_logs`）：`data:[{id,scope,shop_id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
+| `GET /operator/catalog-audit-logs?action=&page=&page_size=` | operator + `audit.view` | 内容审计（`catalog_db.catalog_audit_logs`）：`data:[{id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
 | `GET /merchant/audit-logs?action=&page=&page_size=` | merchant + `audit.view` | 同上，只含本店 | `1002` / `1005` |
 
-- 运营只返回 `scope = operator`；商户只返回 `scope = merchant AND shop_id = 当前店`
+- 运营审计只返回 `scope = operator`；商户审计只返回 `scope = merchant AND shop_id = 当前店`
+- 内容审计在 `catalog_db`，与字典写操作**同一事务**；身份审计在 `identity_db`
+- 两份审计不跨库合并：运营页分两个入口查看（聚合查询以后需要再做）
 - `detail` 返回 JSON 对象，不是字符串
 - `action` 精确匹配，空串 = 全部
 - 按 `created_at DESC, id DESC` 排序，分页进 `meta`
-- 已覆盖：角色组、运营账号、商户账号冻结 / 解冻、入驻申请通过 / 拒绝、
+- 身份审计已覆盖：角色组、运营账号、商户账号冻结 / 解冻、入驻申请通过 / 拒绝、
   重发邀请、店铺冻结 / 解冻
-- 未覆盖：类目 / 品牌 / 规格 / 参数 CRUD（下一批补）；商品监管在 catalog 自己的日志里
+- 内容审计已覆盖：类目创建 / 编辑 / 移动 / 启停 / 删除
+- 内容审计未覆盖：品牌 / 规格 / 参数 CRUD（下一批）；商品监管在
+  `catalog_db.product_moderation_logs`
 
 ### 运营端账号（列表 + 直接创建，2026-12-06 补）
 
@@ -1589,6 +1594,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `x-actor-id` metadata + `audit_context` 统一取 actor / IP / UA
       入驻申请通过 / 拒绝、重发邀请、店铺冻结 / 解冻全部写审计
       验收：5 类动作审计行带 shop_id / IP / UA；申请通过 / 拒绝各 1 条
+- [x] **5.11.2 内容审计（第一批：类目）** ✅ 2026-12-06
+      `catalog_db.catalog_audit_logs`；类目创建 / 编辑 / 移动 / 启停 / 删除与审计同一事务
+      `GET /operator/catalog-audit-logs`（`audit.view`），支持 action 过滤 + 分页
+      验收：6 类动作各 1 条；action 过滤正确；reviewer 1005、auditor 可见
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

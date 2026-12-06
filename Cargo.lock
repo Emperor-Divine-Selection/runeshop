@@ -596,6 +596,7 @@ dependencies = [
  "protoc-bin-vendored",
  "redis",
  "sea-orm",
+ "serde_json",
  "thiserror",
  "tokio",
  "tonic",

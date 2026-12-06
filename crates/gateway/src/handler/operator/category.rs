@@ -1,4 +1,8 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::HeaderMap,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -7,11 +11,15 @@ use crate::{
         CategoryItem, CreateCategoryRequest, DeleteCategoryRequest, ListCategoriesRequest,
         MoveCategoryRequest, SetCategoryStatusRequest, UpdateCategoryRequest,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::{ApiJson, ApiQuery},
     transport::response::Envelope,
 };
+
+use super::attach_audit_metadata;
 
 #[derive(Deserialize)]
 pub struct CategoryListQuery {
@@ -75,13 +83,17 @@ pub struct CreateCategoryBody {
 
 pub async fn create_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<CreateCategoryBody>,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    let request = tonic::Request::new(CreateCategoryRequest {
+    let mut request = tonic::Request::new(CreateCategoryRequest {
         parent_id: body.parent_id.unwrap_or_default(),
         name: body.name,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -121,14 +133,18 @@ pub struct UpdateCategoryBody {
 
 pub async fn update_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
     ApiJson(body): ApiJson<UpdateCategoryBody>,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    let request = tonic::Request::new(UpdateCategoryRequest {
+    let mut request = tonic::Request::new(UpdateCategoryRequest {
         category_id,
         name: body.name,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -149,13 +165,17 @@ pub struct MoveCategoryBody {
 
 pub async fn move_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
     ApiJson(body): ApiJson<MoveCategoryBody>,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    let request = tonic::Request::new(MoveCategoryRequest {
+    let mut request = tonic::Request::new(MoveCategoryRequest {
         category_id,
         parent_id: body.parent_id.unwrap_or_default(),
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -169,27 +189,37 @@ pub async fn move_category(
 
 pub async fn enable_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    set_category_status(state, category_id, "active").await
+    set_category_status(state, &current, ip, &headers, category_id, "active").await
 }
 
 pub async fn disable_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    set_category_status(state, category_id, "disabled").await
+    set_category_status(state, &current, ip, &headers, category_id, "disabled").await
 }
 
 async fn set_category_status(
     state: GatewayState,
+    current: &CurrentUser,
+    ip: Option<std::net::IpAddr>,
+    headers: &HeaderMap,
     category_id: String,
     category_status: &str,
 ) -> Result<Envelope<CategoryReply>, ApiError> {
-    let request = tonic::Request::new(SetCategoryStatusRequest {
+    let mut request = tonic::Request::new(SetCategoryStatusRequest {
         category_id,
         category_status: category_status.to_owned(),
     });
+    attach_audit_metadata(&mut request, current, ip, headers);
 
     let reply = state
         .catalog
@@ -203,9 +233,13 @@ async fn set_category_status(
 
 pub async fn delete_category(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteCategoryRequest { category_id });
+    let mut request = tonic::Request::new(DeleteCategoryRequest { category_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

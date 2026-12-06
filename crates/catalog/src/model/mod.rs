@@ -5,6 +5,7 @@ pub mod prelude;
 pub mod attribute_definitions;
 pub mod attribute_options;
 pub mod brands;
+pub mod catalog_audit_logs;
 pub mod categories;
 pub mod product_attribute_values;
 pub mod product_images;

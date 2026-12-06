@@ -15,9 +15,10 @@ use super::{
     GetMerchantProductRequest, GetMerchantProductResponse, GetOperatorProductRequest,
     GetOperatorProductResponse, GetPublicProductRequest, GetPublicProductResponse,
     ListAttributesRequest, ListAttributesResponse, ListBrandsRequest, ListBrandsResponse,
-    ListCategoriesRequest, ListCategoriesResponse, ListMerchantCategoriesRequest,
-    ListMerchantCategoriesResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
-    ListOperatorProductsRequest, ListOperatorProductsResponse, ListProductModerationLogsRequest,
+    ListCatalogAuditLogsRequest, ListCatalogAuditLogsResponse, ListCategoriesRequest,
+    ListCategoriesResponse, ListMerchantCategoriesRequest, ListMerchantCategoriesResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, ListOperatorProductsRequest,
+    ListOperatorProductsResponse, ListProductModerationLogsRequest,
     ListProductModerationLogsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
     ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
     OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
@@ -379,5 +380,12 @@ impl CatalogService for CatalogState {
         request: Request<DeleteAttributeOptionRequest>,
     ) -> Result<Response<DeleteAttributeOptionResponse>, Status> {
         super::attribute::delete_attribute_option(self, request).await
+    }
+
+    async fn list_catalog_audit_logs(
+        &self,
+        request: Request<ListCatalogAuditLogsRequest>,
+    ) -> Result<Response<ListCatalogAuditLogsResponse>, Status> {
+        super::audit::list_catalog_audit_logs(self, request).await
     }
 }

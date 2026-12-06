@@ -1,6 +1,6 @@
 use tonic::{Request, Response, Status};
 
-use super::common::{non_empty, ok_status, to_business_status, to_transport_status};
+use super::common::{audit_context, non_empty, ok_status, to_business_status, to_transport_status};
 use super::{
     CategoryItem, CreateCategoryRequest, CreateCategoryResponse, DeleteCategoryRequest,
     DeleteCategoryResponse, ListCategoriesRequest, ListCategoriesResponse,
@@ -41,6 +41,7 @@ pub async fn create_category(
     state: &CatalogState,
     request: Request<CreateCategoryRequest>,
 ) -> Result<Response<CreateCategoryResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = category_service::create(
         &state.db,
@@ -49,6 +50,7 @@ pub async fn create_category(
             name: input.name,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -71,6 +73,7 @@ pub async fn update_category(
     state: &CatalogState,
     request: Request<UpdateCategoryRequest>,
 ) -> Result<Response<UpdateCategoryResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = category_service::update(
         &state.db,
@@ -79,6 +82,7 @@ pub async fn update_category(
             name: input.name,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -101,10 +105,15 @@ pub async fn move_category(
     state: &CatalogState,
     request: Request<MoveCategoryRequest>,
 ) -> Result<Response<MoveCategoryResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result =
-        category_service::move_category(&state.db, &input.category_id, non_empty(input.parent_id))
-            .await;
+    let result = category_service::move_category(
+        &state.db,
+        &input.category_id,
+        non_empty(input.parent_id),
+        &audit_ctx,
+    )
+    .await;
 
     match result {
         Ok(item) => Ok(Response::new(MoveCategoryResponse {
@@ -125,9 +134,15 @@ pub async fn set_category_status(
     state: &CatalogState,
     request: Request<SetCategoryStatusRequest>,
 ) -> Result<Response<SetCategoryStatusResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result =
-        category_service::set_status(&state.db, &input.category_id, &input.category_status).await;
+    let result = category_service::set_status(
+        &state.db,
+        &input.category_id,
+        &input.category_status,
+        &audit_ctx,
+    )
+    .await;
 
     match result {
         Ok(item) => Ok(Response::new(SetCategoryStatusResponse {
@@ -148,8 +163,9 @@ pub async fn delete_category(
     state: &CatalogState,
     request: Request<DeleteCategoryRequest>,
 ) -> Result<Response<DeleteCategoryResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = category_service::delete(&state.db, &input.category_id).await;
+    let result = category_service::delete(&state.db, &input.category_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteCategoryResponse {

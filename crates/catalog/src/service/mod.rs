@@ -1,4 +1,5 @@
 pub mod attribute;
+pub mod audit;
 pub mod brand;
 pub mod category;
 pub mod cover;

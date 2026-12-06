@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::categories::Model;
 use crate::model::sea_orm_active_enums::CategoryStatus;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::store::category::{self, NewCategory};
 
@@ -79,6 +80,7 @@ pub async fn list(
 pub async fn create(
     db: &DatabaseConnection,
     input: CreateCategoryInput,
+    audit_ctx: &AuditContext,
 ) -> Result<CategoryItem, ServiceError> {
     let name = normalize_name(&input.name)?;
     if input.sort_order < 0 {
@@ -86,7 +88,8 @@ pub async fn create(
     }
 
     let parent_id = parse_optional_uuid(input.parent_id, "父类目编号")?;
-    let categories = category::find_all(db).await?;
+    let txn = db.begin().await?;
+    let categories = category::find_all(&txn).await?;
 
     if let Some(parent_id) = parent_id {
         let parent = categories
@@ -104,7 +107,7 @@ pub async fn create(
         }
     }
 
-    if category::find_by_parent_and_name(db, parent_id, &name)
+    if category::find_by_parent_and_name(&txn, parent_id, &name)
         .await?
         .is_some()
     {
@@ -112,26 +115,44 @@ pub async fn create(
     }
 
     let category = category::create(
-        db,
+        &txn,
         NewCategory {
             id: Uuid::now_v7(),
             parent_id,
-            name,
+            name: name.clone(),
             sort_order: input.sort_order,
         },
     )
     .await?;
 
-    get_item(db, category.id).await
+    let item = get_item(&txn, category.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.category.created",
+        "category",
+        category.id,
+        serde_json::json!({
+            "name": name,
+            "parent_id": parent_id,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
 pub async fn update(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateCategoryInput,
+    audit_ctx: &AuditContext,
 ) -> Result<CategoryItem, ServiceError> {
     let id = parse_uuid(raw_id, "类目编号")?;
-    let current = category::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = category::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
@@ -146,7 +167,7 @@ pub async fn update(
 
     if name != current.name {
         if let Some(existing) =
-            category::find_by_parent_and_name(db, current.parent_id, &name).await?
+            category::find_by_parent_and_name(&txn, current.parent_id, &name).await?
         {
             if existing.id != id {
                 return Err(ServiceError::Conflict("同级类目已存在".to_owned()));
@@ -154,20 +175,39 @@ pub async fn update(
         }
     }
 
-    let category = category::update_fields(db, id, &name, sort_order)
+    let category = category::update_fields(&txn, id, &name, sort_order)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
-    get_item(db, category.id).await
+    let item = get_item(&txn, category.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.category.updated",
+        "category",
+        id,
+        serde_json::json!({
+            "old_name": current.name,
+            "new_name": name,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
 pub async fn move_category(
     db: &DatabaseConnection,
     raw_id: &str,
     raw_parent_id: Option<String>,
+    audit_ctx: &AuditContext,
 ) -> Result<CategoryItem, ServiceError> {
     let id = parse_uuid(raw_id, "类目编号")?;
-    let current = category::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = category::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
@@ -178,7 +218,7 @@ pub async fn move_category(
         ));
     }
 
-    let categories = category::find_all(db).await?;
+    let categories = category::find_all(&txn).await?;
 
     if let Some(parent_id) = new_parent_id {
         let parent = categories
@@ -207,7 +247,7 @@ pub async fn move_category(
     }
 
     if let Some(existing) =
-        category::find_by_parent_and_name(db, new_parent_id, &current.name).await?
+        category::find_by_parent_and_name(&txn, new_parent_id, &current.name).await?
     {
         if existing.id != id {
             return Err(ServiceError::Conflict(
@@ -216,20 +256,38 @@ pub async fn move_category(
         }
     }
 
-    let category = category::move_to(db, id, new_parent_id)
+    let category = category::move_to(&txn, id, new_parent_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
-    get_item(db, category.id).await
+    let item = get_item(&txn, category.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.category.moved",
+        "category",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "old_parent_id": current.parent_id,
+            "new_parent_id": new_parent_id,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
 pub async fn set_status(
     db: &DatabaseConnection,
     raw_id: &str,
     raw_status: &str,
+    audit_ctx: &AuditContext,
 ) -> Result<CategoryItem, ServiceError> {
     let id = parse_uuid(raw_id, "类目编号")?;
-    let current = category::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = category::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
@@ -241,7 +299,7 @@ pub async fn set_status(
 
     if status == CategoryStatus::Active {
         if let Some(parent_id) = current.parent_id {
-            let categories = category::find_all(db).await?;
+            let categories = category::find_all(&txn).await?;
             if !effective_active(&categories, parent_id) {
                 return Err(ServiceError::InvalidParams(
                     "父类目未启用，不能启用子类目".to_owned(),
@@ -250,33 +308,75 @@ pub async fn set_status(
         }
     }
 
-    let category = category::set_status(db, id, status)
+    let category = category::set_status(&txn, id, status.clone())
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
-    get_item(db, category.id).await
+    let item = get_item(&txn, category.id).await?;
+    let action = if status == CategoryStatus::Active {
+        "operator.category.enabled"
+    } else {
+        "operator.category.disabled"
+    };
+    audit::record(
+        &txn,
+        audit_ctx,
+        action,
+        "category",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "old_status": status_text(&current.status),
+            "new_status": status_text(&status),
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
-pub async fn delete(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
+pub async fn delete(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
     let id = parse_uuid(raw_id, "类目编号")?;
-    category::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = category::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
 
-    if category::count_children(db, id).await? > 0 {
+    if category::count_children(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged("请先删除子类目".to_owned()));
     }
-    if category::count_products_for_category(db, id).await? > 0 {
+    if category::count_products_for_category(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged(
             "类目下还有商品，不能删除".to_owned(),
         ));
     }
 
-    category::delete(db, id).await?;
+    category::delete(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.category.deleted",
+        "category",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "parent_id": current.parent_id,
+            "sort_order": current.sort_order,
+            "status": status_text(&current.status),
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
-pub async fn get_item(db: &DatabaseConnection, id: Uuid) -> Result<CategoryItem, ServiceError> {
+pub async fn get_item<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<CategoryItem, ServiceError> {
     let category = category::find_by_id(db, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("类目不存在".to_owned()))?;
@@ -288,6 +388,13 @@ pub async fn get_item(db: &DatabaseConnection, id: Uuid) -> Result<CategoryItem,
         child_count,
         product_count,
     })
+}
+
+fn status_text(status: &CategoryStatus) -> &'static str {
+    match status {
+        CategoryStatus::Active => "active",
+        CategoryStatus::Disabled => "disabled",
+    }
 }
 
 /// 自己 active 且所有祖先都 active。

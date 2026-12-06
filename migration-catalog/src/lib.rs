@@ -20,6 +20,7 @@ mod m20261206_110000_add_archived_at_to_products;
 mod m20261206_130000_rename_spec_value_group;
 mod m20261206_140000_add_product_list_indexes;
 mod m20261206_190000_add_product_moderation;
+mod m20261206_210000_create_catalog_audit_logs;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -43,6 +44,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261206_130000_rename_spec_value_group::Migration),
             Box::new(m20261206_140000_add_product_list_indexes::Migration),
             Box::new(m20261206_190000_add_product_moderation::Migration),
+            Box::new(m20261206_210000_create_catalog_audit_logs::Migration),
         ]
     }
 }

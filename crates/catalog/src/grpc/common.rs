@@ -1,8 +1,11 @@
+use std::net::IpAddr;
+
 use tonic::Status;
 use uuid::Uuid;
 
 use super::BusinessStatus;
 use crate::model::sea_orm_active_enums::{AttributeInputType, ProductStatus, SkuStatus};
+use crate::service::audit::AuditContext;
 use crate::service::error::ServiceError;
 
 pub fn required_metadata_uuid(
@@ -18,6 +21,24 @@ pub fn required_metadata_uuid(
 
     Uuid::parse_str(value)
         .map_err(|_| Status::invalid_argument(format!("{label}格式不正确（{key}）")))
+}
+
+pub fn audit_context(metadata: &tonic::metadata::MetadataMap) -> Result<AuditContext, Status> {
+    let actor_id = required_metadata_uuid(metadata, common::metadata::ACTOR_ID, "操作者编号")?;
+    let ip = metadata
+        .get(common::metadata::CLIENT_IP)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<IpAddr>().ok());
+    let user_agent = metadata
+        .get(common::metadata::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+
+    Ok(AuditContext {
+        actor_id,
+        ip,
+        user_agent,
+    })
 }
 
 pub fn non_empty(value: String) -> Option<String> {

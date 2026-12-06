@@ -31,6 +31,8 @@ service CatalogService {
   rpc ForceOffShelfProduct(ForceOffShelfProductRequest) returns (ForceOffShelfProductResponse);
   rpc AllowPublishProduct(AllowPublishProductRequest) returns (AllowPublishProductResponse);
   rpc ListProductModerationLogs(ListProductModerationLogsRequest) returns (ListProductModerationLogsResponse);
+  // 运营端内容审计：类目 / 品牌 / 规格 / 参数变更
+  rpc ListCatalogAuditLogs(ListCatalogAuditLogsRequest) returns (ListCatalogAuditLogsResponse);
   rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
   rpc ListMerchantCategories(ListMerchantCategoriesRequest) returns (ListMerchantCategoriesResponse);
   rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse);
@@ -819,4 +821,30 @@ message ListProductModerationLogsResponse {
   uint64                         total     = 3;
   uint32                         page      = 4;
   uint32                         page_size = 5;
+}
+
+message ListCatalogAuditLogsRequest {
+  string action    = 1; // 空串 = 全部
+  uint32 page      = 2;
+  uint32 page_size = 3;
+}
+
+message CatalogAuditLogItem {
+  string id          = 1;
+  string actor_id    = 2;
+  string action      = 3;
+  string target_type = 4;
+  string target_id   = 5;
+  string detail      = 6; // JSON 字符串
+  string ip          = 7;
+  string user_agent  = 8;
+  string created_at  = 9;
+}
+
+message ListCatalogAuditLogsResponse {
+  BusinessStatus                status    = 1;
+  repeated CatalogAuditLogItem logs      = 2;
+  uint64                        total     = 3;
+  uint32                        page      = 4;
+  uint32                        page_size = 5;
 }
