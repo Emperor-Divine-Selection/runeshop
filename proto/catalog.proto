@@ -13,6 +13,8 @@ message BusinessStatus {
 service CatalogService {
   // shop_id / merchant_id 从 gRPC metadata 取，不放在请求体里（§9.1）
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  rpc UpdateMerchantProduct(UpdateMerchantProductRequest) returns (UpdateMerchantProductResponse);
+  rpc ReplaceProductAttributes(ReplaceProductAttributesRequest) returns (ReplaceProductAttributesResponse);
   rpc ListMerchantProducts(ListMerchantProductsRequest) returns (ListMerchantProductsResponse);
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
@@ -91,6 +93,29 @@ message CreateProductResponse {
   string         product_status = 9; // "draft" / "on_sale" / "off_shelf"
   string         created_at     = 10; // RFC3339 UTC
   string         updated_at     = 11;
+}
+
+message UpdateMerchantProductRequest {
+  string          product_id  = 1;
+  optional string name        = 2;
+  optional string subtitle    = 3;
+  optional string description = 4;
+  optional string brand_id    = 5; // 空串 = 清空
+}
+
+message UpdateMerchantProductResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message ReplaceProductAttributesRequest {
+  string product_id = 1;
+  repeated CreateProductAttribute attributes = 2;
+}
+
+message ReplaceProductAttributesResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
 }
 
 message UploadProductImageRequest {

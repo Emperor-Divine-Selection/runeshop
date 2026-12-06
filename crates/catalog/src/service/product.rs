@@ -58,6 +58,15 @@ pub struct CreateProductAttributeInput {
 }
 
 #[derive(Debug)]
+pub struct UpdateProductInput {
+    pub name: Option<String>,
+    pub subtitle: Option<String>,
+    pub description: Option<String>,
+    /// `None` = 不修改；`Some("")` = 清空品牌
+    pub brand_id: Option<String>,
+}
+
+#[derive(Debug)]
 pub struct ListProductsInput {
     pub status: Option<String>,
     pub page: i32,
@@ -226,6 +235,63 @@ pub async fn create_product(
 
     txn.commit().await?;
     Ok(product)
+}
+
+pub async fn update_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+    input: UpdateProductInput,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let current = product::find_by_id_and_shop(db, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let name = match input.name {
+        Some(raw) => normalize_name(&raw)?,
+        None => current.name.clone(),
+    };
+    let subtitle = match input.subtitle {
+        Some(raw) => normalize_subtitle(Some(raw))?,
+        None => current.subtitle.clone(),
+    };
+    let description = match input.description {
+        Some(raw) => normalize_optional(Some(raw)),
+        None => current.description.clone(),
+    };
+    let brand_id = match input.brand_id {
+        Some(raw) => validate_brand(db, Some(raw)).await?,
+        None => current.brand_id,
+    };
+
+    product::update_fields(db, product_id, &name, subtitle, description, brand_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    get_product(db, shop_id, &product_id.to_string()).await
+}
+
+pub async fn replace_attributes(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+    attributes: Vec<CreateProductAttributeInput>,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let rows = build_attributes(&txn, product.id, product.category_id, attributes).await?;
+    product_attribute_value::delete_by_product(&txn, product.id).await?;
+    product_attribute_value::create_many(&txn, rows).await?;
+
+    txn.commit().await?;
+
+    get_product(db, shop_id, &product_id.to_string()).await
 }
 
 pub async fn publish_product(

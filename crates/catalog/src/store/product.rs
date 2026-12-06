@@ -1,4 +1,5 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, JoinType,
     PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait,
@@ -66,6 +67,26 @@ pub async fn update_status<C: ConnectionTrait>(
     }
     .update(db)
     .await?)
+}
+
+pub async fn update_fields<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    name: &str,
+    subtitle: Option<String>,
+    description: Option<String>,
+    brand_id: Option<Uuid>,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Products::update_many()
+        .col_expr(Column::Name, Expr::value(name.to_owned()))
+        .col_expr(Column::Subtitle, Expr::value(subtitle))
+        .col_expr(Column::Description, Expr::value(description))
+        .col_expr(Column::BrandId, Expr::value(brand_id))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
 }
 
 pub async fn find_by_id_and_shop<C: ConnectionTrait>(

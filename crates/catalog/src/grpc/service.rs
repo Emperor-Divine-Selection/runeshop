@@ -15,14 +15,15 @@ use super::{
     ListMerchantCategoriesResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
     ListPublicProductsRequest, ListPublicProductsResponse, ListSpecGroupsRequest,
     ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest,
-    OffShelfProductResponse, PublishProductRequest, PublishProductResponse, SetBrandStatusRequest,
+    OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, SetBrandStatusRequest,
     SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
     UpdateAttributeOptionRequest, UpdateAttributeOptionResponse, UpdateAttributeRequest,
     UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest,
-    UpdateCategoryResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
-    UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
-    UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
-    catalog_service_server::CatalogService,
+    UpdateCategoryResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
+    UpdateSpecGroupRequest, UpdateSpecGroupResponse, UpdateSpecValueRequest,
+    UpdateSpecValueResponse, UploadBrandLogoRequest, UploadBrandLogoResponse,
+    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -34,6 +35,20 @@ impl CatalogService for CatalogState {
         request: Request<CreateProductRequest>,
     ) -> Result<Response<CreateProductResponse>, Status> {
         super::product::create_product(self, request).await
+    }
+
+    async fn update_merchant_product(
+        &self,
+        request: Request<UpdateMerchantProductRequest>,
+    ) -> Result<Response<UpdateMerchantProductResponse>, Status> {
+        super::product::update_merchant_product(self, request).await
+    }
+
+    async fn replace_product_attributes(
+        &self,
+        request: Request<ReplaceProductAttributesRequest>,
+    ) -> Result<Response<ReplaceProductAttributesResponse>, Status> {
+        super::product::replace_product_attributes(self, request).await
     }
 
     async fn list_merchant_products(

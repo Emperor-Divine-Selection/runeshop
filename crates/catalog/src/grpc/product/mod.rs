@@ -14,12 +14,14 @@ use super::{
     CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
     ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
     OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    UploadProductImageRequest, UploadProductImageResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
+    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UploadProductImageRequest,
+    UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
     self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
-    CreateProductSkuInput, ListProductsInput,
+    CreateProductSkuInput, ListProductsInput, UpdateProductInput,
 };
 use crate::state::CatalogState;
 use mapping::to_product_detail;
@@ -74,6 +76,80 @@ pub(super) async fn create_product(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(CreateProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn update_merchant_product(
+    state: &CatalogState,
+    request: Request<UpdateMerchantProductRequest>,
+) -> Result<Response<UpdateMerchantProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "编辑商品");
+
+    let result = product::update_product(
+        &state.db,
+        shop_id,
+        &input.product_id,
+        UpdateProductInput {
+            name: input.name,
+            subtitle: input.subtitle,
+            description: input.description,
+            brand_id: input.brand_id,
+        },
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(UpdateMerchantProductResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateMerchantProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn replace_product_attributes(
+    state: &CatalogState,
+    request: Request<ReplaceProductAttributesRequest>,
+) -> Result<Response<ReplaceProductAttributesResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "替换商品参数");
+
+    let attributes = input
+        .attributes
+        .into_iter()
+        .map(to_attribute_input)
+        .collect();
+
+    let result =
+        product::replace_attributes(&state.db, shop_id, &input.product_id, attributes).await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(ReplaceProductAttributesResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ReplaceProductAttributesResponse {
                 status: Some(status),
                 ..Default::default()
             })),

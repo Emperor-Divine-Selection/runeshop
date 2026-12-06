@@ -46,3 +46,15 @@ pub async fn find_by_product<C: ConnectionTrait>(
         .all(db)
         .await?)
 }
+
+pub async fn delete_by_product<C: ConnectionTrait>(
+    db: &C,
+    product_id: Uuid,
+) -> Result<u64, StoreError> {
+    let result = ProductAttributeValues::delete_many()
+        .filter(Column::ProductId.eq(product_id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected)
+}

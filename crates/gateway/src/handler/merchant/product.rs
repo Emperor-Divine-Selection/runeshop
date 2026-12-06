@@ -9,8 +9,9 @@ use tonic::metadata::MetadataValue;
 use crate::{
     grpc::catalog::{
         CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductSku,
-        GetMerchantProductRequest, ListMerchantProductsRequest, OffShelfProductRequest,
-        PublishProductRequest, UploadProductImageRequest,
+        GetMerchantProductRequest, ListMerchantProductsRequest, MerchantProductDetail,
+        OffShelfProductRequest, PublishProductRequest, ReplaceProductAttributesRequest,
+        UpdateMerchantProductRequest, UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -564,7 +565,100 @@ pub async fn get_product(
         .await?
         .into_inner();
 
-    let Some(status) = reply.status else {
+    product_detail_response(reply.status, reply.product)
+}
+
+#[derive(Deserialize)]
+pub struct UpdateProductBody {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// 不传 = 不改；传空串 = 清空
+    #[serde(default)]
+    pub brand_id: Option<String>,
+}
+
+pub async fn update_product(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+    ApiJson(body): ApiJson<UpdateProductBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(UpdateMerchantProductRequest {
+        product_id,
+        name: body.name,
+        subtitle: body.subtitle,
+        description: body.description,
+        brand_id: body.brand_id,
+    });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .update_merchant_product(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+#[derive(Deserialize)]
+pub struct ReplaceAttributesBody {
+    #[serde(default)]
+    pub attributes: Vec<CreateProductAttributeBody>,
+}
+
+pub async fn replace_product_attributes(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+    ApiJson(body): ApiJson<ReplaceAttributesBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let attributes = body
+        .attributes
+        .into_iter()
+        .map(|attribute| CreateProductAttribute {
+            attribute_id: attribute.attribute_id,
+            option_id: attribute.option_id.unwrap_or_default(),
+            value_text: attribute.value_text.unwrap_or_default(),
+        })
+        .collect();
+
+    let mut request = tonic::Request::new(ReplaceProductAttributesRequest {
+        product_id,
+        attributes,
+    });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .replace_product_attributes(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+fn product_detail_response(
+    status: Option<crate::grpc::catalog::BusinessStatus>,
+    product: Option<MerchantProductDetail>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let Some(status) = status else {
         return Err(ApiError::internal(
             "商品服务（catalog）返回的数据缺少状态字段（status）",
         ));
@@ -576,12 +670,16 @@ pub async fn get_product(
         }));
     }
 
-    let Some(product) = reply.product else {
+    let Some(product) = product else {
         return Err(ApiError::internal(
             "商品服务（catalog）返回的数据缺少商品（product）",
         ));
     };
 
+    Ok(Envelope::ok(to_detail_reply(product)))
+}
+
+fn to_detail_reply(product: MerchantProductDetail) -> ProductDetailReply {
     let brand = if product.brand_id.is_empty() {
         None
     } else {
@@ -591,7 +689,7 @@ pub async fn get_product(
         })
     };
 
-    Ok(Envelope::ok(ProductDetailReply {
+    ProductDetailReply {
         id: product.id,
         shop_id: product.shop_id,
         category: ProductCategoryReply {
@@ -646,5 +744,5 @@ pub async fn get_product(
             .collect(),
         created_at: product.created_at,
         updated_at: product.updated_at,
-    }))
+    }
 }

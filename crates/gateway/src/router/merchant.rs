@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 use common::role::Role;
 
@@ -34,6 +34,19 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route(
             "/merchant/products/{id}",
             get(merchant::get_product)
+                .patch(merchant::update_product)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/products/{id}/attributes",
+            patch(merchant::replace_product_attributes)
                 .route_layer(middleware::from_fn_with_state(
                     (state.clone(), PRODUCT_MANAGE),
                     require_permission,
