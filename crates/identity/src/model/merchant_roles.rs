@@ -9,9 +9,10 @@ pub struct Model {
     pub id: Uuid,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
-    #[sea_orm(unique)]
+    pub shop_id: Option<Uuid>,
     pub code: String,
     pub name: String,
+    pub is_protected: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -29,6 +29,11 @@ pub mod merchant {
     pub const SHOP_PROFILE_VIEW: &str = "shop.profile.view";
     pub const SHOP_PROFILE_EDIT: &str = "shop.profile.edit";
     pub const SHOP_LOGO_MANAGE: &str = "shop.logo.manage";
+
+    pub const STAFF_VIEW: &str = "staff.view";
+    pub const STAFF_ACCOUNT_MANAGE: &str = "staff.account.manage";
+    pub const STAFF_ROLE_MANAGE: &str = "staff.role.manage";
+    pub const AUDIT_VIEW: &str = "audit.view";
 }
 
 /// 运营端权限码。
@@ -73,4 +78,8 @@ pub mod operator {
     pub const ATTRIBUTE_OPTION_CREATE: &str = "attribute.option.create";
     pub const ATTRIBUTE_OPTION_EDIT: &str = "attribute.option.edit";
     pub const ATTRIBUTE_OPTION_DELETE: &str = "attribute.option.delete";
+
+    pub const OPERATOR_ACCOUNT_MANAGE: &str = "operator.account.manage";
+    pub const OPERATOR_ROLE_MANAGE: &str = "operator.role.manage";
+    pub const AUDIT_VIEW: &str = "audit.view";
 }

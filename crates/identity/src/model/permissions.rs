@@ -13,6 +13,7 @@ pub struct Model {
     pub label: String,
     pub group_name: String,
     pub sort_order: i32,
+    pub assignable: bool,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
 }

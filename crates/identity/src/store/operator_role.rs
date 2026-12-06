@@ -9,11 +9,12 @@ pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<M
     Ok(OperatorRoles::find_by_id(id).one(db).await?)
 }
 
-pub async fn find_by_code<C: ConnectionTrait>(
+pub async fn find_protected_by_code<C: ConnectionTrait>(
     db: &C,
     code: &str,
 ) -> Result<Option<Model>, StoreError> {
     Ok(OperatorRoles::find()
+        .filter(Column::IsProtected.eq(true))
         .filter(Column::Code.eq(code))
         .one(db)
         .await?)

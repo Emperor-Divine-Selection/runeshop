@@ -182,7 +182,7 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
     validate_email(&email)?;
     validate_password(&password)?;
 
-    let Some(role) = operator_role::find_by_code(db, "super_admin").await? else {
+    let Some(role) = operator_role::find_protected_by_code(db, "super_admin").await? else {
         tracing::error!("运营角色表里找不到超级管理员角色（operator_roles / super_admin）");
         return Err(ServiceError::Internal("缺少 super_admin 角色".to_owned()));
     };

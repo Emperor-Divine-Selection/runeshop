@@ -51,7 +51,7 @@ pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail
         .await?
         .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))?;
 
-    let Some(owner_role) = merchant_role::find_by_code(db, "owner").await? else {
+    let Some(owner_role) = merchant_role::find_builtin_by_code(db, "owner").await? else {
         return Err(ServiceError::Internal("缺少 owner 角色".to_owned()));
     };
 

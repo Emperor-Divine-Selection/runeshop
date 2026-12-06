@@ -1085,10 +1085,12 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
   「有哪些权限、叫什么、属于哪组」
 - **超管 / 店主特判**：`role.code == "super_admin"` / `"owner"` 直接放行 ——
   否则每加一个新权限都要记得给它们授一遍，忘一次就把自己锁在门外
-- 当前商户只有全局 `owner` / `staff`；**下一步**改成：`owner` 受保护 + 店内自建角色组，
-  一个账号一个组。运营同理：`super_admin` 受保护 + 平台自建角色组（审计组就是普通组）
-- 角色表用 `code`（角色代码）+ `name`；组能勾哪些权限从 `permissions` 表读，
-  保存时校验码存在且 scope 对齐
+- 当前商户：`owner` 内置（`shop_id IS NULL`、`is_protected = true`）；自建组
+  `shop_id` 非空、`code = UUID`。旧的全局 `staff` 已删除（没有账号引用）
+- 运营：`super_admin` 内置（`is_protected = true`）；自建组平台范围
+- **一个账号一个组**：`merchants.role_id` / `operators.role_id` 直接指向组，不用数组
+- 角色组能勾哪些权限从 `permissions` 表读，保存时校验 `scope` 对齐；
+  `assignable = false` 的权限（账号 / 角色管理）不能授给自建组
 - 权限**不进 session**：session 活 24h，权限会变。gateway 每次查（或 5 秒缓存）
 - 校验在 **gateway**（§9 的边界）；前端菜单按权限列表过滤，但服务端必须再拦一次
 - 无权限 → `200 + code 1005`（§6）
@@ -1388,6 +1390,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       同一路径不同方法分别挂权限；新增 SKU / 创建商品同时要求改价权限
       权限目录进 `identity_db.permissions`（18 商户 + 35 运营），common 只留路由常量
       验收：owner / super_admin 全通；reviewer 仍只有入驻审核权限
+- [x] **5.8.0 角色组表结构** ✅ 2026-12-06
+      `merchant_roles` 加 `shop_id` / `is_protected`；自建组按店唯一
+      `operator_roles` 加 `is_protected`；`permissions` 加 `assignable`
+      新增员工 / 账号 / 角色 / 审计权限码（商户 22、运营 38）
+      验收：owner / super_admin 标记受保护；迁移后登录与列表正常
 - [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）

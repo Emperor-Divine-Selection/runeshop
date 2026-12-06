@@ -9,11 +9,12 @@ pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<M
     Ok(MerchantRoles::find_by_id(id).one(db).await?)
 }
 
-pub async fn find_by_code<C: ConnectionTrait>(
+pub async fn find_builtin_by_code<C: ConnectionTrait>(
     db: &C,
     code: &str,
 ) -> Result<Option<Model>, StoreError> {
     Ok(MerchantRoles::find()
+        .filter(Column::ShopId.is_null())
         .filter(Column::Code.eq(code))
         .one(db)
         .await?)

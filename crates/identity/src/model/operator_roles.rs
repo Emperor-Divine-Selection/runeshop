@@ -12,6 +12,7 @@ pub struct Model {
     #[sea_orm(unique)]
     pub code: String,
     pub name: String,
+    pub is_protected: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
