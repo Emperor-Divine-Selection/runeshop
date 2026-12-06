@@ -1,13 +1,19 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::{HeaderMap, header::USER_AGENT},
+};
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     grpc::{
         FreezeShopRequest, GetShopRequest, ListShopsRequest, ShopStatus as ProtoShopStatus,
-        UnfreezeShopRequest,
+        UnfreezeShopRequest, attach_actor_id, attach_client_ip, attach_user_agent,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiQuery,
     transport::response::Envelope,
@@ -155,12 +161,24 @@ pub struct ShopStatusReply {
 
 pub async fn freeze_shop(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(shop_id): Path<String>,
 ) -> Result<Envelope<ShopStatusReply>, ApiError> {
-    let mut client = state.identity.clone();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
-    let reply = client
-        .freeze_shop(FreezeShopRequest { shop_id })
+    let mut request = tonic::Request::new(FreezeShopRequest { shop_id });
+    attach_actor_id(&mut request, &current.id);
+    attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
+
+    let reply = state
+        .identity
+        .clone()
+        .freeze_shop(request)
         .await?
         .into_inner();
 
@@ -180,12 +198,24 @@ pub async fn freeze_shop(
 
 pub async fn unfreeze_shop(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(shop_id): Path<String>,
 ) -> Result<Envelope<ShopStatusReply>, ApiError> {
-    let mut client = state.identity.clone();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
-    let reply = client
-        .unfreeze_shop(UnfreezeShopRequest { shop_id })
+    let mut request = tonic::Request::new(UnfreezeShopRequest { shop_id });
+    attach_actor_id(&mut request, &current.id);
+    attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
+
+    let reply = state
+        .identity
+        .clone()
+        .unfreeze_shop(request)
         .await?
         .into_inner();
 

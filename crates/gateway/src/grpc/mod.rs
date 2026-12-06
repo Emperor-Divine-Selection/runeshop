@@ -49,6 +49,21 @@ pub fn attach_user_agent<T>(request: &mut tonic::Request<T>, user_agent: Option<
     request.metadata_mut().insert(USER_AGENT, value);
 }
 
+/// 把当前操作者 id 写进 gRPC metadata，供下游写操作审计。
+pub fn attach_actor_id<T>(request: &mut tonic::Request<T>, actor_id: &str) {
+    let value: MetadataValue<Ascii> = match MetadataValue::try_from(actor_id) {
+        Ok(value) => value,
+        Err(_) => {
+            tracing::warn!(actor_id, "操作者编号无法写入 gRPC metadata");
+            return;
+        }
+    };
+
+    request
+        .metadata_mut()
+        .insert(common::metadata::ACTOR_ID, value);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

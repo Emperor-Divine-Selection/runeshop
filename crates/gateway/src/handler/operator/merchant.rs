@@ -10,7 +10,8 @@ use crate::{
     grpc::{
         FreezeMerchantRequest, GetOperatorMerchantRequest, ListMerchantsRequest,
         ListUnactivatedMerchantsRequest, MerchantStatus as ProtoMerchantStatus,
-        ResendMerchantInviteRequest, UnfreezeMerchantRequest, attach_client_ip, attach_user_agent,
+        ResendMerchantInviteRequest, UnfreezeMerchantRequest, attach_actor_id, attach_client_ip,
+        attach_user_agent,
     },
     middleware::CurrentUser,
     state::GatewayState,
@@ -321,12 +322,24 @@ pub async fn list_unactivated_merchants(
 /// 重发邀请：旧 token 立即失效，再发一封新邮件。
 pub async fn resend_invite(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(merchant_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let mut client = state.identity.clone();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
-    let reply = client
-        .resend_merchant_invite(ResendMerchantInviteRequest { merchant_id })
+    let mut request = tonic::Request::new(ResendMerchantInviteRequest { merchant_id });
+    attach_actor_id(&mut request, &current.id);
+    attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
+
+    let reply = state
+        .identity
+        .clone()
+        .resend_merchant_invite(request)
         .await?
         .into_inner();
 

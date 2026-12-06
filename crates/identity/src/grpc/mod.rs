@@ -39,6 +39,25 @@ pub fn user_agent(metadata: &tonic::metadata::MetadataMap) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// 读操作审计上下文；`x-actor-id` 缺失 / 非法直接拒绝。
+pub fn audit_context(
+    metadata: &tonic::metadata::MetadataMap,
+) -> Result<crate::service::role::AuditContext, Status> {
+    let actor_id = metadata
+        .get(common::metadata::ACTOR_ID)
+        .ok_or_else(|| Status::invalid_argument("缺少操作者编号（x-actor-id）"))?
+        .to_str()
+        .map_err(|_| Status::invalid_argument("操作者编号格式不正确（x-actor-id）"))?;
+    let actor_id = uuid::Uuid::parse_str(actor_id)
+        .map_err(|_| Status::invalid_argument("操作者编号格式不正确（x-actor-id）"))?;
+
+    Ok(crate::service::role::AuditContext {
+        actor_id,
+        ip: client_ip(metadata),
+        user_agent: user_agent(metadata),
+    })
+}
+
 /// 这个 impl 块只是**路由表**：每个方法一行，转发到对应角色的子模块。
 ///
 /// trait 实现不能拆成多个 impl 块（E0119），所以逻辑放子模块，

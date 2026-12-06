@@ -639,6 +639,9 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - `detail` 返回 JSON 对象，不是字符串
 - `action` 精确匹配，空串 = 全部
 - 按 `created_at DESC, id DESC` 排序，分页进 `meta`
+- 已覆盖：角色组、运营账号、商户账号冻结 / 解冻、入驻申请通过 / 拒绝、
+  重发邀请、店铺冻结 / 解冻
+- 未覆盖：类目 / 品牌 / 规格 / 参数 CRUD（下一批补）；商品监管在 catalog 自己的日志里
 
 ### 运营端账号（列表 + 直接创建，2026-12-06 补）
 
@@ -1582,6 +1585,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `POST /operator/merchants/{id}/freeze|unfreeze`；冻结踢旧 session
       审计 `operator.merchant.frozen|unfrozen`，带 shop_id / IP / UA
       验收：冻结后旧 Cookie 1002、登录 1002；解冻恢复；auditor 1005
+- [x] **5.11.1 运营写操作审计覆盖（第一批）** ✅ 2026-12-06
+      `x-actor-id` metadata + `audit_context` 统一取 actor / IP / UA
+      入驻申请通过 / 拒绝、重发邀请、店铺冻结 / 解冻全部写审计
+      验收：5 类动作审计行带 shop_id / IP / UA；申请通过 / 拒绝各 1 条
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

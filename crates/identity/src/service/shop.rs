@@ -3,9 +3,10 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::merchants::Model as MerchantModel;
-use crate::model::sea_orm_active_enums::ShopStatus;
+use crate::model::sea_orm_active_enums::{PermissionScope, ShopStatus};
 use crate::model::shops::Model;
 use crate::service::error::ServiceError;
+use crate::service::role::{AuditContext, write_audit};
 use crate::store::outbox::NewEvent;
 use crate::store::{merchant, merchant_role, outbox, shop};
 
@@ -130,12 +131,20 @@ pub fn logo_url(media: &MediaStore, logo_key: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-pub async fn freeze(db: &DatabaseConnection, shop_id: Uuid) -> Result<Model, ServiceError> {
-    set_status(db, shop_id, ShopStatus::Frozen, "shop.frozen").await
+pub async fn freeze(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    audit_ctx: &AuditContext,
+) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Frozen, "shop.frozen", audit_ctx).await
 }
 
-pub async fn unfreeze(db: &DatabaseConnection, shop_id: Uuid) -> Result<Model, ServiceError> {
-    set_status(db, shop_id, ShopStatus::Active, "shop.unfrozen").await
+pub async fn unfreeze(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    audit_ctx: &AuditContext,
+) -> Result<Model, ServiceError> {
+    set_status(db, shop_id, ShopStatus::Active, "shop.unfrozen", audit_ctx).await
 }
 
 async fn set_status(
@@ -143,11 +152,12 @@ async fn set_status(
     shop_id: Uuid,
     status: ShopStatus,
     event_type: &str,
+    audit_ctx: &AuditContext,
 ) -> Result<Model, ServiceError> {
     let status_label = status_label(&status);
     let txn = db.begin().await?;
 
-    let shop = shop::update_status(&txn, shop_id, status)
+    let shop = shop::update_status(&txn, shop_id, status.clone())
         .await?
         .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))?;
 
@@ -162,6 +172,26 @@ async fn set_status(
                 "status": status_label,
             }),
         },
+    )
+    .await?;
+
+    let audit_action = if status == ShopStatus::Frozen {
+        "operator.shop.frozen"
+    } else {
+        "operator.shop.unfrozen"
+    };
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        Some(shop_id),
+        audit_action,
+        "shop",
+        shop_id,
+        serde_json::json!({
+            "name": shop.name,
+            "status": status_label,
+        }),
     )
     .await?;
 

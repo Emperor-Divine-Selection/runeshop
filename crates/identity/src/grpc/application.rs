@@ -138,12 +138,20 @@ pub async fn approve_merchant_application(
     grpc: &IdentityState,
     request: Request<ApproveMerchantApplicationRequest>,
 ) -> Result<Response<ApproveMerchantApplicationResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
     let input = request.into_inner();
 
     let application_id = Uuid::parse_str(&input.application_id)
         .map_err(|_| Status::invalid_argument("申请编号格式不正确（application_id）"))?;
     let reviewer_id = Uuid::parse_str(&input.reviewer_id)
         .map_err(|_| Status::invalid_argument("审核人编号格式不正确（reviewer_id）"))?;
+
+    let audit_ctx = crate::service::role::AuditContext {
+        actor_id: reviewer_id,
+        ip,
+        user_agent,
+    };
 
     let result = approve(
         &grpc.db,
@@ -152,6 +160,7 @@ pub async fn approve_merchant_application(
         &grpc.merchant_app_url,
         application_id,
         reviewer_id,
+        &audit_ctx,
     )
     .await;
 
@@ -174,6 +183,8 @@ pub async fn reject_merchant_application(
     grpc: &IdentityState,
     request: Request<RejectMerchantApplicationRequest>,
 ) -> Result<Response<RejectMerchantApplicationResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
     let input = request.into_inner();
 
     let application_id = Uuid::parse_str(&input.application_id)
@@ -181,7 +192,20 @@ pub async fn reject_merchant_application(
     let reviewer_id = Uuid::parse_str(&input.reviewer_id)
         .map_err(|_| Status::invalid_argument("审核人编号格式不正确（reviewer_id）"))?;
 
-    let result = reject(&grpc.db, application_id, reviewer_id, input.note).await;
+    let audit_ctx = crate::service::role::AuditContext {
+        actor_id: reviewer_id,
+        ip,
+        user_agent,
+    };
+
+    let result = reject(
+        &grpc.db,
+        application_id,
+        reviewer_id,
+        input.note,
+        &audit_ctx,
+    )
+    .await;
 
     match result {
         Ok(()) => Ok(Response::new(RejectMerchantApplicationResponse {
@@ -236,6 +260,7 @@ pub async fn resend_merchant_invite(
     grpc: &IdentityState,
     request: Request<ResendMerchantInviteRequest>,
 ) -> Result<Response<ResendMerchantInviteResponse>, Status> {
+    let audit_ctx = super::audit_context(request.metadata())?;
     let input = request.into_inner();
 
     let merchant_id = Uuid::parse_str(&input.merchant_id)
@@ -247,6 +272,7 @@ pub async fn resend_merchant_invite(
         &grpc.mailer,
         &grpc.merchant_app_url,
         merchant_id,
+        &audit_ctx,
     )
     .await;
 

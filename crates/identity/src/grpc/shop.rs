@@ -188,10 +188,12 @@ pub async fn freeze_shop(
     grpc: &IdentityState,
     request: Request<FreezeShopRequest>,
 ) -> Result<Response<SetShopStatusResponse>, Status> {
+    let audit_ctx = super::audit_context(request.metadata())?;
     set_shop_status(
         grpc,
         &request.into_inner().shop_id,
         DomainShopStatus::Frozen,
+        &audit_ctx,
     )
     .await
 }
@@ -200,10 +202,12 @@ pub async fn unfreeze_shop(
     grpc: &IdentityState,
     request: Request<UnfreezeShopRequest>,
 ) -> Result<Response<SetShopStatusResponse>, Status> {
+    let audit_ctx = super::audit_context(request.metadata())?;
     set_shop_status(
         grpc,
         &request.into_inner().shop_id,
         DomainShopStatus::Active,
+        &audit_ctx,
     )
     .await
 }
@@ -212,13 +216,14 @@ async fn set_shop_status(
     grpc: &IdentityState,
     raw_shop_id: &str,
     status: DomainShopStatus,
+    audit_ctx: &crate::service::role::AuditContext,
 ) -> Result<Response<SetShopStatusResponse>, Status> {
     let shop_id = Uuid::parse_str(raw_shop_id)
         .map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))?;
 
     let result = match status {
-        DomainShopStatus::Frozen => shop::freeze(&grpc.db, shop_id).await,
-        DomainShopStatus::Active => shop::unfreeze(&grpc.db, shop_id).await,
+        DomainShopStatus::Frozen => shop::freeze(&grpc.db, shop_id, audit_ctx).await,
+        DomainShopStatus::Active => shop::unfreeze(&grpc.db, shop_id, audit_ctx).await,
     };
 
     match result {

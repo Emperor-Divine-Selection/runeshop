@@ -1,6 +1,7 @@
 use axum::{
     Extension,
     extract::{Path, State},
+    http::{HeaderMap, header::USER_AGENT},
 };
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
@@ -9,10 +10,12 @@ use crate::{
     grpc::{
         ApplicationStatus as ProtoApplicationStatus, ApproveMerchantApplicationRequest,
         GetMerchantApplicationRequest, ListMerchantApplicationsRequest,
-        MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest,
+        MerchantApplication as ProtoApplication, RejectMerchantApplicationRequest, attach_actor_id,
+        attach_client_ip, attach_user_agent,
     },
     middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::{ApiJson, ApiQuery},
     transport::response::Envelope,
@@ -122,15 +125,26 @@ pub struct ApproveReply {
 pub async fn approve_application(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(application_id): Path<String>,
 ) -> Result<Envelope<ApproveReply>, ApiError> {
-    let mut client = state.identity.clone();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
-    let reply = client
-        .approve_merchant_application(ApproveMerchantApplicationRequest {
-            application_id,
-            reviewer_id: current.id,
-        })
+    let mut request = tonic::Request::new(ApproveMerchantApplicationRequest {
+        application_id,
+        reviewer_id: current.id.clone(),
+    });
+    attach_actor_id(&mut request, &current.id);
+    attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
+
+    let reply = state
+        .identity
+        .clone()
+        .approve_merchant_application(request)
         .await?
         .into_inner();
 
@@ -157,17 +171,28 @@ pub struct RejectBody {
 pub async fn reject_application(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(application_id): Path<String>,
     ApiJson(body): ApiJson<RejectBody>,
 ) -> Result<Envelope<()>, ApiError> {
-    let mut client = state.identity.clone();
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
 
-    let reply = client
-        .reject_merchant_application(RejectMerchantApplicationRequest {
-            application_id,
-            reviewer_id: current.id,
-            note: body.note,
-        })
+    let mut request = tonic::Request::new(RejectMerchantApplicationRequest {
+        application_id,
+        reviewer_id: current.id.clone(),
+        note: body.note,
+    });
+    attach_actor_id(&mut request, &current.id);
+    attach_client_ip(&mut request, ip);
+    attach_user_agent(&mut request, user_agent);
+
+    let reply = state
+        .identity
+        .clone()
+        .reject_merchant_application(request)
         .await?
         .into_inner();
 

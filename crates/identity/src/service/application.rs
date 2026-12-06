@@ -4,10 +4,11 @@ use uuid::Uuid;
 
 use crate::mailer::Mailer;
 use crate::model::merchant_applications::Model;
-use crate::model::sea_orm_active_enums::{ApplicationStatus, MerchantStatus};
+use crate::model::sea_orm_active_enums::{ApplicationStatus, MerchantStatus, PermissionScope};
 use crate::service::credential::{setup_token::SetupTokenStore, token::generate_token};
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
+use crate::service::role::{AuditContext, write_audit};
 use crate::service::validate::{validate_email, validate_shop_name, validate_username};
 use crate::store::merchant_application::{self, NewApplication};
 use crate::store::{merchant, merchant_role, shop};
@@ -118,6 +119,7 @@ pub async fn approve(
     merchant_app_url: &str,
     application_id: Uuid,
     reviewer_id: Uuid,
+    audit_ctx: &AuditContext,
 ) -> Result<Uuid, ServiceError> {
     let txn = db.begin().await?;
 
@@ -180,6 +182,24 @@ pub async fn approve(
     )
     .await?;
 
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        Some(shop.id),
+        "operator.merchant_application.approved",
+        "merchant_application",
+        application_id,
+        serde_json::json!({
+            "shop_id": shop.id,
+            "shop_name": shop.name,
+            "username": merchant.username.clone(),
+            "email": merchant.email.clone(),
+            "merchant_id": merchant.id,
+        }),
+    )
+    .await?;
+
     txn.commit().await?;
 
     // 审批已经落库；后面的 token 和邮件都只是「邀请」这个副作用，
@@ -219,27 +239,47 @@ pub async fn approve(
     Ok(merchant.id)
 }
 
-/// 审批拒绝：一条 UPDATE 完成，不需要显式事务。拒绝原因必填。
-pub async fn reject<C: ConnectionTrait>(
-    db: &C,
+/// 审批拒绝：一个事务里抢单 + 写拒绝原因 + 审计。
+pub async fn reject(
+    db: &DatabaseConnection,
     application_id: Uuid,
     reviewer_id: Uuid,
     note: String,
+    audit_ctx: &AuditContext,
 ) -> Result<(), ServiceError> {
     let note = note.trim().to_owned();
     if note.is_empty() {
         return Err(ServiceError::InvalidParams("拒绝原因不能为空".to_owned()));
     }
 
+    let txn = db.begin().await?;
     let claimed =
-        merchant_application::claim_rejected(db, application_id, reviewer_id, note).await?;
+        merchant_application::claim_rejected(&txn, application_id, reviewer_id, note.clone())
+            .await?;
 
-    if claimed.is_none() {
+    let Some(application) = claimed else {
         return Err(ServiceError::StateChanged(
             "申请记录不存在，或者已经处理过了".to_owned(),
         ));
-    }
+    };
 
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        None,
+        "operator.merchant_application.rejected",
+        "merchant_application",
+        application_id,
+        serde_json::json!({
+            "shop_name": application.shop_name,
+            "username": application.username,
+            "note": note,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
@@ -311,6 +351,7 @@ pub async fn resend_invite<C: ConnectionTrait>(
     mailer: &Mailer,
     merchant_app_url: &str,
     merchant_id: Uuid,
+    audit_ctx: &AuditContext,
 ) -> Result<(), ServiceError> {
     let Some(merchant) = merchant::find_by_id(db, merchant_id).await? else {
         return Err(ServiceError::StateChanged("商户不存在".to_owned()));
@@ -327,6 +368,21 @@ pub async fn resend_invite<C: ConnectionTrait>(
 
     let token = generate_token()?;
     setup_tokens.reissue(&token, merchant.id).await?;
+
+    write_audit(
+        db,
+        audit_ctx,
+        PermissionScope::Operator,
+        Some(merchant.shop_id),
+        "operator.merchant.invite_resent",
+        "merchant",
+        merchant.id,
+        serde_json::json!({
+            "username": merchant.username.clone(),
+            "email": merchant.email.clone(),
+        }),
+    )
+    .await?;
 
     let link = format!(
         "{}/setup?token={token}",
