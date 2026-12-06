@@ -2,9 +2,9 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{get, patch, post, put},
+    routing::{MethodRouter, get, patch, post, put},
 };
-use common::role::Role;
+use common::{permission, role::Role};
 
 use crate::handler::merchant;
 use crate::middleware::auth::auth_middleware;
@@ -21,29 +21,29 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         .route("/merchant/auth/logout", post(merchant::logout))
         .route(
             "/merchant/products",
-            get(merchant::list_products)
-                .post(merchant::create_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                get(merchant::list_products),
+                &state,
+                permission::merchant::PRODUCT_VIEW,
+            )
+            .merge(guarded(
+                post(merchant::create_product),
+                &state,
+                PRODUCT_MANAGE,
+            )),
         )
         .route(
             "/merchant/products/{id}",
-            get(merchant::get_product)
-                .patch(merchant::update_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                get(merchant::get_product),
+                &state,
+                permission::merchant::PRODUCT_VIEW,
+            )
+            .merge(guarded(
+                patch(merchant::update_product),
+                &state,
+                PRODUCT_MANAGE,
+            )),
         )
         .route(
             "/merchant/products/{id}/attributes",
@@ -263,4 +263,25 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                     auth_middleware,
                 )),
         )
+}
+
+/// 给单个 HTTP 方法挂认证 + 权限。
+///
+/// 同一个路径的 GET / POST 需要不同权限时，分别 guarded 再 `merge`：
+/// `MethodRouter::route_layer` 只包住它前面已经加进去的方法，直接链式调用会把
+/// 后加的权限层也套到前面的方法上。
+fn guarded(
+    route: MethodRouter<GatewayState>,
+    state: &GatewayState,
+    permission: &'static str,
+) -> MethodRouter<GatewayState> {
+    route
+        .route_layer(middleware::from_fn_with_state(
+            (state.clone(), permission),
+            require_permission,
+        ))
+        .route_layer(middleware::from_fn_with_state(
+            (state.clone(), Role::Merchant),
+            auth_middleware,
+        ))
 }
