@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{MethodRouter, get, patch, post, put},
+    routing::{MethodRouter, delete, get, patch, post, put},
 };
 use common::{permission, role::Role};
 
@@ -63,28 +63,19 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/products/{id}/skus",
-            post(merchant::add_product_sku)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::add_product_sku),
+                &state,
+                permission::merchant::PRODUCT_SKU_MANAGE,
+            ),
         )
         .route(
             "/merchant/skus/{id}",
-            patch(merchant::update_product_sku)
-                .delete(merchant::delete_product_sku)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(patch(merchant::update_product_sku), &state, PRODUCT_MANAGE).merge(guarded(
+                delete(merchant::delete_product_sku),
+                &state,
+                permission::merchant::PRODUCT_SKU_MANAGE,
+            )),
         )
         .route(
             "/merchant/products/{id}/archive",
@@ -120,16 +111,11 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/products/images",
-            post(merchant::upload_product_image)
-                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::upload_product_image).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+                &state,
+                permission::merchant::PRODUCT_IMAGES_MANAGE,
+            ),
         )
         .route(
             "/merchant/categories",
