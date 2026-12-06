@@ -360,6 +360,38 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/operator/operators/{id}",
+            guarded(
+                patch(operator::update_account),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/operator/operators/{id}/disable",
+            guarded(
+                post(operator::disable_account),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/operator/operators/{id}/enable",
+            guarded(
+                post(operator::enable_account),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
+            "/operator/operators/{id}/reset-password",
+            guarded(
+                post(operator::reset_password),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            ),
+        )
+        .route(
             "/operator/roles/{id}",
             guarded(
                 patch(operator::update_role),

@@ -1,12 +1,14 @@
 use std::collections::HashMap;
 
 use common::password::hash_password;
+use common::role::Role;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::model::operators::Model as OperatorModel;
 use crate::model::sea_orm_active_enums::{OperatorStatus, PermissionScope};
+use crate::service::credential::session::SessionStore;
 use crate::service::error::ServiceError;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::role::{AuditContext, parse_uuid, write_audit};
@@ -144,6 +146,169 @@ pub async fn create(
     .await?;
 
     txn.commit().await?;
+
+    Ok(OperatorAccountItem {
+        status: operator_status(&operator).to_owned(),
+        role_code: role.code,
+        role_name: role.name,
+        operator,
+    })
+}
+
+pub async fn update_role(
+    db: &DatabaseConnection,
+    raw_operator_id: &str,
+    raw_role_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<OperatorAccountItem, ServiceError> {
+    let operator_id = parse_uuid(raw_operator_id, "运营账号编号")?;
+    let role_id = parse_uuid(raw_role_id, "角色组编号")?;
+    let txn = db.begin().await?;
+
+    let target = find_manageable_operator(&txn, operator_id).await?;
+    let new_role = operator_role::find_by_id(&txn, role_id)
+        .await?
+        .ok_or_else(|| ServiceError::InvalidParams("角色组不存在或不可用".to_owned()))?;
+    if new_role.is_protected {
+        return Err(ServiceError::InvalidParams(
+            "角色组不存在或不可用".to_owned(),
+        ));
+    }
+
+    let operator = operator::update_role(&txn, operator_id, role_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("运营账号不存在".to_owned()))?;
+
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        None,
+        "operator.account.role_changed",
+        "operator",
+        operator_id,
+        json!({
+            "username": target.username,
+            "old_role_id": target.role_id,
+            "new_role_id": role_id,
+            "new_role_code": new_role.code,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    build_item(db, operator).await
+}
+
+pub async fn set_status(
+    db: &DatabaseConnection,
+    sessions: &SessionStore,
+    raw_operator_id: &str,
+    enabled: bool,
+    audit_ctx: &AuditContext,
+) -> Result<OperatorAccountItem, ServiceError> {
+    let operator_id = parse_uuid(raw_operator_id, "运营账号编号")?;
+    let txn = db.begin().await?;
+
+    let target = find_manageable_operator(&txn, operator_id).await?;
+    let status = if enabled {
+        OperatorStatus::Active
+    } else {
+        OperatorStatus::Disabled
+    };
+
+    let operator = operator::update_status(&txn, operator_id, status)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("运营账号不存在".to_owned()))?;
+
+    if !enabled {
+        sessions.bump_version(Role::Operator, &operator_id).await?;
+    }
+
+    let (action, status_label) = if enabled {
+        ("operator.account.enabled", "active")
+    } else {
+        ("operator.account.disabled", "disabled")
+    };
+
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        None,
+        action,
+        "operator",
+        operator_id,
+        json!({ "username": target.username, "status": status_label }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    build_item(db, operator).await
+}
+
+pub async fn reset_password(
+    db: &DatabaseConnection,
+    sessions: &SessionStore,
+    raw_operator_id: &str,
+    password: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
+    validate_password(password)?;
+    let operator_id = parse_uuid(raw_operator_id, "运营账号编号")?;
+    let txn = db.begin().await?;
+
+    let target = find_manageable_operator(&txn, operator_id).await?;
+    let password_hash = hash_password(password)?;
+
+    let updated = operator::reset_password_hash(&txn, operator_id, password_hash).await?;
+    if !updated {
+        return Err(ServiceError::StateChanged("运营账号不存在".to_owned()));
+    }
+
+    sessions.bump_version(Role::Operator, &operator_id).await?;
+
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        None,
+        "operator.account.password_reset",
+        "operator",
+        operator_id,
+        json!({ "username": target.username }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(())
+}
+
+async fn find_manageable_operator<C: sea_orm::ConnectionTrait>(
+    db: &C,
+    operator_id: Uuid,
+) -> Result<OperatorModel, ServiceError> {
+    let operator = operator::find_by_id(db, operator_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("运营账号不存在".to_owned()))?;
+
+    let role = operator_role::find_by_id(db, operator.role_id)
+        .await?
+        .ok_or_else(|| ServiceError::Internal("运营账号的角色组不存在".to_owned()))?;
+    if role.is_protected || role.code == "super_admin" {
+        return Err(ServiceError::StateChanged("不能操作超级管理员".to_owned()));
+    }
+
+    Ok(operator)
+}
+
+async fn build_item(
+    db: &DatabaseConnection,
+    operator: OperatorModel,
+) -> Result<OperatorAccountItem, ServiceError> {
+    let role = operator_role::find_by_id(db, operator.role_id)
+        .await?
+        .ok_or_else(|| ServiceError::Internal("运营账号的角色组不存在".to_owned()))?;
 
     Ok(OperatorAccountItem {
         status: operator_status(&operator).to_owned(),

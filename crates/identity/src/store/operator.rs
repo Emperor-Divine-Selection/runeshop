@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::model::operators::{ActiveModel, Column, Model};
 use crate::model::prelude::Operators;
+use crate::model::sea_orm_active_enums::OperatorStatus;
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -135,4 +136,51 @@ pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
         .await?;
 
     Ok(result.rows_affected > 0)
+}
+
+/// 超管给运营账号重置密码：写新哈希，并强制下次登录改密。
+pub async fn reset_password_hash<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    password_hash: String,
+) -> Result<bool, StoreError> {
+    let result = Operators::update_many()
+        .col_expr(Column::PasswordHash, Expr::value(password_hash))
+        .col_expr(Column::MustChangePassword, Expr::value(true))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
+}
+
+pub async fn update_role<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    role_id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Operators::update_many()
+        .col_expr(Column::RoleId, Expr::value(role_id))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn update_status<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    status: OperatorStatus,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Operators::update_many()
+        .col_expr(Column::Status, Expr::value(status))
+        .col_expr(Column::UpdatedAt, Expr::current_timestamp())
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
 }

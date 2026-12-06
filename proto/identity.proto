@@ -91,6 +91,10 @@ service IdentityService {
   rpc ResetMerchantStaffPassword(ResetMerchantStaffPasswordRequest) returns (ResetMerchantStaffPasswordResponse);
   rpc ListOperatorAccounts(ListOperatorAccountsRequest) returns (ListOperatorAccountsResponse);
   rpc CreateOperatorAccount(CreateOperatorAccountRequest) returns (CreateOperatorAccountResponse);
+  rpc UpdateOperatorAccount(UpdateOperatorAccountRequest) returns (UpdateOperatorAccountResponse);
+  rpc DisableOperatorAccount(SetOperatorAccountStatusRequest) returns (SetOperatorAccountStatusResponse);
+  rpc EnableOperatorAccount(SetOperatorAccountStatusRequest) returns (SetOperatorAccountStatusResponse);
+  rpc ResetOperatorAccountPassword(ResetOperatorAccountPasswordRequest) returns (ResetOperatorAccountPasswordResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -710,6 +714,37 @@ message CreateOperatorAccountRequest {
 message CreateOperatorAccountResponse {
   BusinessStatus      status  = 1;
   OperatorAccountItem account = 2;
+}
+
+message UpdateOperatorAccountRequest {
+  string actor_id    = 1;
+  string operator_id = 2;
+  string role_id     = 3;
+}
+
+message UpdateOperatorAccountResponse {
+  BusinessStatus      status  = 1;
+  OperatorAccountItem account = 2;
+}
+
+message SetOperatorAccountStatusRequest {
+  string actor_id    = 1;
+  string operator_id = 2;
+}
+
+message SetOperatorAccountStatusResponse {
+  BusinessStatus      status  = 1;
+  OperatorAccountItem account = 2;
+}
+
+message ResetOperatorAccountPasswordRequest {
+  string actor_id    = 1;
+  string operator_id = 2;
+  string password    = 3;
+}
+
+message ResetOperatorAccountPasswordResponse {
+  BusinessStatus status = 1;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

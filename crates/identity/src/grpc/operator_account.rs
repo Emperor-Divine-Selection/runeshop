@@ -8,7 +8,10 @@ use crate::service::role::AuditContext;
 use super::{
     CreateOperatorAccountRequest, CreateOperatorAccountResponse, IdentityState,
     ListOperatorAccountsRequest, ListOperatorAccountsResponse, OperatorAccountItem as ProtoItem,
-    ok_status, to_business_status, to_transport_status,
+    ResetOperatorAccountPasswordRequest, ResetOperatorAccountPasswordResponse,
+    SetOperatorAccountStatusRequest, SetOperatorAccountStatusResponse,
+    UpdateOperatorAccountRequest, UpdateOperatorAccountResponse, ok_status, to_business_status,
+    to_transport_status,
 };
 
 pub async fn list_operator_accounts(
@@ -73,6 +76,125 @@ pub async fn create_operator_account(
             Some(status) => Ok(Response::new(CreateOperatorAccountResponse {
                 status: Some(status),
                 ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_operator_account(
+    grpc: &IdentityState,
+    request: Request<UpdateOperatorAccountRequest>,
+) -> Result<Response<UpdateOperatorAccountResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result =
+        operator_account::update_role(&grpc.db, &input.operator_id, &input.role_id, &audit_ctx)
+            .await;
+
+    match result {
+        Ok(item) => Ok(Response::new(UpdateOperatorAccountResponse {
+            status: Some(ok_status()),
+            account: Some(to_account_item(grpc, item)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateOperatorAccountResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn disable_operator_account(
+    grpc: &IdentityState,
+    request: Request<SetOperatorAccountStatusRequest>,
+) -> Result<Response<SetOperatorAccountStatusResponse>, Status> {
+    set_operator_account_status(grpc, request, false).await
+}
+
+pub async fn enable_operator_account(
+    grpc: &IdentityState,
+    request: Request<SetOperatorAccountStatusRequest>,
+) -> Result<Response<SetOperatorAccountStatusResponse>, Status> {
+    set_operator_account_status(grpc, request, true).await
+}
+
+async fn set_operator_account_status(
+    grpc: &IdentityState,
+    request: Request<SetOperatorAccountStatusRequest>,
+    enabled: bool,
+) -> Result<Response<SetOperatorAccountStatusResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = operator_account::set_status(
+        &grpc.db,
+        &grpc.sessions,
+        &input.operator_id,
+        enabled,
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(item) => Ok(Response::new(SetOperatorAccountStatusResponse {
+            status: Some(ok_status()),
+            account: Some(to_account_item(grpc, item)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(SetOperatorAccountStatusResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn reset_operator_account_password(
+    grpc: &IdentityState,
+    request: Request<ResetOperatorAccountPasswordRequest>,
+) -> Result<Response<ResetOperatorAccountPasswordResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = operator_account::reset_password(
+        &grpc.db,
+        &grpc.sessions,
+        &input.operator_id,
+        &input.password,
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(()) => Ok(Response::new(ResetOperatorAccountPasswordResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ResetOperatorAccountPasswordResponse {
+                status: Some(status),
             })),
             None => Err(to_transport_status(err)),
         },

@@ -205,6 +205,34 @@ impl identity_service_server::IdentityService for IdentityState {
         operator_account::create_operator_account(self, request).await
     }
 
+    async fn update_operator_account(
+        &self,
+        request: Request<UpdateOperatorAccountRequest>,
+    ) -> Result<Response<UpdateOperatorAccountResponse>, Status> {
+        operator_account::update_operator_account(self, request).await
+    }
+
+    async fn disable_operator_account(
+        &self,
+        request: Request<SetOperatorAccountStatusRequest>,
+    ) -> Result<Response<SetOperatorAccountStatusResponse>, Status> {
+        operator_account::disable_operator_account(self, request).await
+    }
+
+    async fn enable_operator_account(
+        &self,
+        request: Request<SetOperatorAccountStatusRequest>,
+    ) -> Result<Response<SetOperatorAccountStatusResponse>, Status> {
+        operator_account::enable_operator_account(self, request).await
+    }
+
+    async fn reset_operator_account_password(
+        &self,
+        request: Request<ResetOperatorAccountPasswordRequest>,
+    ) -> Result<Response<ResetOperatorAccountPasswordResponse>, Status> {
+        operator_account::reset_operator_account_password(self, request).await
+    }
+
     async fn create_operator_role(
         &self,
         request: Request<CreateOperatorRoleRequest>,

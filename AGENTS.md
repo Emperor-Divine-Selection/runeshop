@@ -628,11 +628,17 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `GET /operator/operators?page=&page_size=` | operator + `operator.account.manage` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta` | `1002` / `1005` |
 | `POST /operator/operators` | operator + `operator.account.manage` | `{username,email,password,role_id}` → 运营账号 | `1003` 参数 / `1004` 用户名或邮箱占用 / `1005` |
+| `PATCH /operator/operators/{id}` | operator + `operator.account.manage` | `{role_id}` → 运营账号 | `1003` 组不可用 / `1006` 超管 |
+| `POST /operator/operators/{id}/disable` | operator + `operator.account.manage` | 账号（`disabled`） | `1006` 超管 |
+| `POST /operator/operators/{id}/enable` | operator + `operator.account.manage` | 账号（`active`） | `1006` 超管 |
+| `POST /operator/operators/{id}/reset-password` | operator + `operator.account.manage` | `{password}` → `200 + code:0` | `1003` 密码不合规 / `1006` 超管 |
 
 - 直接建号，不走邮件；`must_change_password = true`
-- 只能绑定非受保护角色组：`super_admin` 不能通过建号分配
+- 只能绑定非受保护角色组：`super_admin` 不能通过建号或换组分配
 - 列表含 `super_admin` / `reviewer` / 自建角色组
-- 建号 + 审计同一事务：`operator.account.created`
+- `super_admin` 账号不能被停用 / 重置 / 换组（`1006`）
+- 停用 / 重置密码踢旧 session；重置后下次登录必须先改密
+- 建号 / 换组 / 停用 / 启用 / 重置密码 + 审计同一事务
 
 ### 运营端角色组（2026-12-06 补）
 
@@ -1511,7 +1517,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `GET /operator/operators` + `POST /operator/operators`
       只能绑非受保护角色组；写 `must_change_password = true`
       验收：建 auditor1 登录后 1008；super_admin 组 1003；重名 1004；弱密码 1003
-- [ ] **5.8 商户员工 / 权限** ← 当前：运营账号换组 / 停用 / 重置密码
+- [x] **5.8.9 运营账号换组 / 停用 / 启用 / 重置密码** ✅ 2026-12-06
+      `PATCH /operator/operators/{id}`、`disable|enable`、`reset-password`
+      超管账号不可操作；停用 / 重置踢旧 session；全部写审计
+      验收：换组 / 停用 / 重置 / 改密全通过；操作超管 1006；分配超管 1003
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
