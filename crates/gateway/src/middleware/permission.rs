@@ -35,23 +35,32 @@ pub async fn require_permission(
         return ApiError::internal("权限检查拿不到当前用户（CurrentUser）").into_response();
     };
 
-    let permissions = match load_permissions(&state, &current).await {
-        Ok(permissions) => permissions,
+    let snapshot = match load_permissions(&state, &current).await {
+        Ok(snapshot) => snapshot,
         Err(response) => return response,
     };
 
-    if !allows(&permissions, required) {
+    if snapshot.must_change_password {
+        return password_change_required();
+    }
+
+    if !allows(&snapshot.permissions, required) {
         return denied();
     }
 
     next.run(request).await
 }
 
+struct PermissionSnapshot {
+    permissions: Vec<String>,
+    must_change_password: bool,
+}
+
 /// 按端查权限：运营和商户各有自己的 `Get*` rpc，顾客没有权限体系。
 async fn load_permissions(
     state: &GatewayState,
     current: &CurrentUser,
-) -> Result<Vec<String>, Response> {
+) -> Result<PermissionSnapshot, Response> {
     let mut client = state.identity.clone();
 
     match current.role {
@@ -74,7 +83,10 @@ async fn load_permissions(
                 return Err(Envelope::<()>::business(status).into_response());
             }
 
-            Ok(reply.permissions)
+            Ok(PermissionSnapshot {
+                permissions: reply.permissions,
+                must_change_password: reply.must_change_password,
+            })
         }
         Role::Merchant => {
             let reply = client
@@ -93,7 +105,10 @@ async fn load_permissions(
                 return Err(Envelope::<()>::business(status).into_response());
             }
 
-            Ok(reply.permissions)
+            Ok(PermissionSnapshot {
+                permissions: reply.permissions,
+                must_change_password: reply.must_change_password,
+            })
         }
         // 顾客端没有权限码；真走到这里说明路由挂错了
         Role::Customer => {
@@ -115,6 +130,15 @@ fn denied() -> Response {
     Envelope::<()>::business(BusinessStatus {
         code: ApiCode::NoPermission as i32,
         message: "没有这个操作的权限".to_owned(),
+    })
+    .into_response()
+}
+
+/// 初始密码未改：HTTP 200 + code 1008，前端跳到改密页。
+fn password_change_required() -> Response {
+    Envelope::<()>::business(BusinessStatus {
+        code: ApiCode::PasswordChangeRequired as i32,
+        message: "请先修改初始密码".to_owned(),
     })
     .into_response()
 }

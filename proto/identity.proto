@@ -228,6 +228,7 @@ message GetMerchantResponse {
   repeated string permissions = 7;
   string nickname = 8;   // 空串 = 未设置
   string avatar_url = 9; // 空串 = 未设置头像
+  bool   must_change_password = 10;
 }
 
 message GetOperatorRequest {
@@ -242,6 +243,7 @@ message GetOperatorResponse {
   repeated string permissions = 5;
   string nickname = 6;   // 空串 = 未设置
   string avatar_url = 7; // 空串 = 未设置头像
+  bool   must_change_password = 8;
 }
 
 // 头像上传 / 删除：user_id 只能由 gateway 从 token 填（§9.1）

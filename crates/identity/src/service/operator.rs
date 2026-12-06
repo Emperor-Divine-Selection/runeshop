@@ -116,6 +116,7 @@ pub struct OperatorProfile {
     pub nickname: Option<String>,
     pub avatar_key: Option<String>,
     pub permissions: Vec<String>,
+    pub must_change_password: bool,
 }
 
 pub async fn me_operator<C: ConnectionTrait>(
@@ -153,6 +154,7 @@ pub async fn me_operator<C: ConnectionTrait>(
         nickname: operator.nickname,
         avatar_key: operator.avatar_key,
         permissions,
+        must_change_password: operator.must_change_password,
     })
 }
 

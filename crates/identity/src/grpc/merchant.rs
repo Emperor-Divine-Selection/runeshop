@@ -97,6 +97,7 @@ pub async fn get_merchant(
             permissions: profile.permissions,
             nickname: profile.nickname.unwrap_or_default(),
             avatar_url: avatar::avatar_url(grpc.media.as_ref(), profile.avatar_key.as_deref()),
+            must_change_password: profile.must_change_password,
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetMerchantResponse {

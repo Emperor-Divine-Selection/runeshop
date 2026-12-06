@@ -19,6 +19,7 @@ pub struct MeReply {
     pub permissions: Vec<String>,
     pub nickname: String,
     pub avatar_url: String,
+    pub must_change_password: bool,
 }
 
 pub async fn me(
@@ -51,6 +52,7 @@ pub async fn me(
         permissions: reply.permissions,
         nickname: reply.nickname,
         avatar_url: reply.avatar_url,
+        must_change_password: reply.must_change_password,
     }))
 }
 

@@ -415,6 +415,7 @@ type Api<T> = { code: number; message: string; data: T | null; meta: Meta; trace
 1005  无权限            → 显示「没有这个操作的权限」/ 隐藏入口
 1006  状态已变更        → 刷新列表，看最新状态
 1007  尝试次数过多      → 等待锁定窗口结束再试（显示倒计时 / 禁用按钮）
+1008  需要改初始密码    → 跳改密页；只允许 /me、改密、登出
 5000  服务不可用 / 内部错误 → 通用错误提示
 ```
 
@@ -506,7 +507,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 成功 | 失败 |
 |---|---|---|
 | `POST /merchant/auth/login` | `200 + code:0` + `session_merchant` Cookie | `200 + code 1001`（密码错 / 未激活）、`200 + code 1002`（账号或店铺冻结） |
-| `GET /merchant/auth/me` | `200 + {id, username, email, role, nickname, shop_id, shop_name, permissions}` | `200 + 1002`（未登录 / 跨端） |
+| `GET /merchant/auth/me` | `200 + {id, username, email, role, nickname, shop_id, shop_name, permissions, must_change_password}` | `200 + 1002`（未登录 / 跨端） |
 | `POST /merchant/auth/logout` | `200 + code:0`，清 `session_merchant` | —— |
 
 `permissions`：owner 返回 `["*"]`（全部权限），staff 返回真实权限码。
@@ -516,7 +517,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 成功 | 失败 |
 |---|---|---|
 | `POST /operator/auth/login` | `200 + code:0` + `session_operator` Cookie | `200 + 1001`（密码错 / 未激活）、`200 + 1002`（账号停用） |
-| `GET /operator/auth/me` | `200 + {id, username, email, role, nickname, permissions}` | `200 + 1002`（未登录 / 跨端） |
+| `GET /operator/auth/me` | `200 + {id, username, email, role, nickname, permissions, must_change_password}` | `200 + 1002`（未登录 / 跨端） |
 | `POST /operator/auth/logout` | `200 + code:0`，清 `session_operator` | —— |
 
 `permissions`：super_admin 返回 `["*"]`，reviewer 返回真实权限码。
@@ -536,6 +537,8 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 改密码成功会清 Cookie，并通过 `session_version` 踢掉该账号所有 session（§4.4）。
 旧密码错误**计入登录失败计数**（§6）：5 次后同样返回 `1007`，不能拿来当无限猜密码的口子。
+直接建号时 `must_change_password = true`：未改密前，需要权限的接口返回 `1008`；
+`/me`、改密码、登出仍可用。改密成功自动把标记清回 `false`。
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
@@ -651,7 +654,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 - 直接建号，不走邮件；`password_hash` 直接落库
 - 只能绑定本店自建组；内置 `owner` 和别家店的组都返回 `1003`
-- `must_change_password = true`；首次登录强制改密下一步做
+- `must_change_password = true`；未改密前业务接口返回 `1008`，改密后自动清零
 - `status`：`pending`（还没设密码）/ `active` / `disabled`
 - 建号 + 审计同一事务：`merchant.staff.created`，带 `shop_id`、角色、IP、UA
 
@@ -1474,7 +1477,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `GET /merchant/staff`（staff.view）+ `POST /merchant/staff`（staff.account.manage）
       直接设初始密码，写 `must_change_password = true`；只能绑本店自建组
       验收：建号 / 列表 / 登录 / 权限生效；跨店组 1003；重名 1004；员工访问角色管理 1005
-- [ ] **5.8 商户员工 / 权限** ← 当前：首次登录改密 / 换组 / 停用 / 重置密码
+- [x] **5.8.6 首次登录强制改密** ✅ 2026-12-06
+      `/me` 返回 `must_change_password`；需要权限的接口在未改密前返回 `1008`
+      改密成功清零标记 + 踢旧 session
+      验收：staff1 未改密 1008；改密后 /me false、业务接口恢复；旧密码 1001、旧 Cookie 1002
+- [ ] **5.8 商户员工 / 权限** ← 当前：换组 / 停用 / 重置密码
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

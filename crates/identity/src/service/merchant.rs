@@ -177,6 +177,7 @@ pub struct MerchantProfile {
     pub shop_id: Uuid,
     pub shop_name: String,
     pub permissions: Vec<String>,
+    pub must_change_password: bool,
 }
 
 pub struct MerchantListItem {
@@ -280,6 +281,7 @@ pub async fn me_merchant<C: ConnectionTrait>(
         shop_id: shop.id,
         shop_name: shop.name,
         permissions,
+        must_change_password: merchant.must_change_password,
     })
 }
 

@@ -95,6 +95,7 @@ pub async fn update_password_hash_if_matches<C: ConnectionTrait>(
 ) -> Result<bool, StoreError> {
     let result = Operators::update_many()
         .col_expr(Column::PasswordHash, Expr::value(password_hash))
+        .col_expr(Column::MustChangePassword, Expr::value(false))
         .col_expr(Column::UpdatedAt, Expr::current_timestamp())
         .filter(Column::Id.eq(id))
         .filter(Column::PasswordHash.eq(old_password_hash))
