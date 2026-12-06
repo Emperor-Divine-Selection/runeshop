@@ -12,6 +12,8 @@ pub struct Model {
     pub updated_at: DateTimeWithTimeZone,
     pub name: String,
     pub status: ShopStatus,
+    pub description: Option<String>,
+    pub logo_key: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -102,6 +102,10 @@ service IdentityService {
   rpc FreezeShop(FreezeShopRequest) returns (SetShopStatusResponse);
   rpc UnfreezeShop(UnfreezeShopRequest) returns (SetShopStatusResponse);
 
+  rpc GetMerchantShop(GetMerchantShopRequest) returns (GetMerchantShopResponse);
+  rpc UpdateMerchantShop(UpdateMerchantShopRequest) returns (UpdateMerchantShopResponse);
+  rpc UploadShopLogo(UploadShopLogoRequest) returns (UploadShopLogoResponse);
+
   // 运营商户账号列表
   rpc ListMerchants(ListMerchantsRequest) returns (ListMerchantsResponse);
 
@@ -436,6 +440,47 @@ message UnfreezeShopRequest {
 message SetShopStatusResponse {
   BusinessStatus status      = 1;
   string         shop_status = 2; // active / frozen
+}
+
+// shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）
+message GetMerchantShopRequest {
+  string shop_id = 1;
+}
+
+message MerchantShopDetail {
+  string id          = 1;
+  string name        = 2;
+  string description = 3; // 空串 = 未设置
+  string logo_url    = 4; // 空串 = 未设置
+  string status      = 5; // active / frozen
+  string created_at  = 6; // RFC3339 UTC
+  string updated_at  = 7; // RFC3339 UTC
+}
+
+message GetMerchantShopResponse {
+  BusinessStatus      status = 1;
+  MerchantShopDetail  shop   = 2;
+}
+
+// 不传 description = 不修改；传空串 = 清空
+message UpdateMerchantShopRequest {
+  string          shop_id     = 1;
+  optional string description = 2;
+}
+
+message UpdateMerchantShopResponse {
+  BusinessStatus     status = 1;
+  MerchantShopDetail shop   = 2;
+}
+
+message UploadShopLogoRequest {
+  string shop_id = 1;
+  bytes  image   = 2;
+}
+
+message UploadShopLogoResponse {
+  BusinessStatus status   = 1;
+  string         logo_url = 2;
 }
 
 message ListMerchantsRequest {

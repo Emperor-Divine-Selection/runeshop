@@ -42,6 +42,34 @@ pub async fn find_by_name<C: ConnectionTrait>(
         .await?)
 }
 
+pub async fn update_description<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    description: Option<String>,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Shops::update_many()
+        .col_expr(Column::Description, Expr::value(description))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn update_logo_key<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    logo_key: Option<String>,
+) -> Result<bool, StoreError> {
+    let result = Shops::update_many()
+        .col_expr(Column::LogoKey, Expr::value(logo_key))
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
+}
+
 /// 分页 + 可选状态筛选。排序带 `id` 做 tiebreaker（踩坑 101）。
 pub async fn list_page<C: ConnectionTrait>(
     db: &C,

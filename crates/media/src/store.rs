@@ -9,6 +9,8 @@ use crate::{MediaConfig, MediaError};
 const AVATAR_MAX_SIDE: u32 = 512;
 /// 品牌 logo 输出最大边长。
 const BRAND_LOGO_MAX_SIDE: u32 = 512;
+/// 店铺 logo 输出最大边长。
+const SHOP_LOGO_MAX_SIDE: u32 = 512;
 /// 商品图输出最大边长。
 const PRODUCT_IMAGE_MAX_SIDE: u32 = 1600;
 /// 商品图 JPEG 质量。
@@ -25,6 +27,8 @@ pub enum MediaKind {
     ProductImage { shop_id: Uuid },
     /// 品牌 logo：`brands/{uuid}.png`
     BrandLogo,
+    /// 店铺 logo：`shops/{shop_id}/{uuid}.png`
+    ShopLogo { shop_id: Uuid },
 }
 
 impl MediaKind {
@@ -40,6 +44,10 @@ impl MediaKind {
         Self::BrandLogo
     }
 
+    pub fn shop_logo(shop_id: Uuid) -> Self {
+        Self::ShopLogo { shop_id }
+    }
+
     fn object_key(self) -> String {
         match self {
             Self::Avatar { role, user_id } => {
@@ -49,6 +57,9 @@ impl MediaKind {
                 format!("products/{shop_id}/{}.jpg", Uuid::now_v7())
             }
             Self::BrandLogo => format!("brands/{}.png", Uuid::now_v7()),
+            Self::ShopLogo { shop_id } => {
+                format!("shops/{shop_id}/{}.png", Uuid::now_v7())
+            }
         }
     }
 
@@ -66,6 +77,10 @@ impl MediaKind {
             },
             Self::BrandLogo => ImageSpec {
                 max_side: BRAND_LOGO_MAX_SIDE,
+                output: OutputFormat::Png,
+            },
+            Self::ShopLogo { .. } => ImageSpec {
+                max_side: SHOP_LOGO_MAX_SIDE,
                 output: OutputFormat::Png,
             },
         }

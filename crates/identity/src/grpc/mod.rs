@@ -236,6 +236,27 @@ impl identity_service_server::IdentityService for IdentityState {
         shop::unfreeze_shop(self, request).await
     }
 
+    async fn get_merchant_shop(
+        &self,
+        request: Request<GetMerchantShopRequest>,
+    ) -> Result<Response<GetMerchantShopResponse>, Status> {
+        shop::get_merchant_shop(self, request).await
+    }
+
+    async fn update_merchant_shop(
+        &self,
+        request: Request<UpdateMerchantShopRequest>,
+    ) -> Result<Response<UpdateMerchantShopResponse>, Status> {
+        shop::update_merchant_shop(self, request).await
+    }
+
+    async fn upload_shop_logo(
+        &self,
+        request: Request<UploadShopLogoRequest>,
+    ) -> Result<Response<UploadShopLogoResponse>, Status> {
+        shop::upload_shop_logo(self, request).await
+    }
+
     async fn logout(
         &self,
         request: Request<LogoutRequest>,

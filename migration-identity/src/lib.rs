@@ -16,6 +16,7 @@ mod m20261205_120000_create_updated_at_function;
 mod m20261205_130000_create_customers_updated_at_trigger;
 mod m20261205_140000_create_remaining_updated_at_triggers;
 mod m20261205_150000_create_outbox_events;
+mod m20261206_120000_add_profile_to_shops;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -35,6 +36,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261205_130000_create_customers_updated_at_trigger::Migration),
             Box::new(m20261205_140000_create_remaining_updated_at_triggers::Migration),
             Box::new(m20261205_150000_create_outbox_events::Migration),
+            Box::new(m20261206_120000_add_profile_to_shops::Migration),
         ]
     }
 }

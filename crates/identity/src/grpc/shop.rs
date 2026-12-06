@@ -6,9 +6,12 @@ use crate::model::shops::Model;
 use crate::service::shop;
 
 use super::{
-    FreezeShopRequest, GetShopRequest, GetShopResponse, IdentityState, ListShopsRequest,
-    ListShopsResponse, SetShopStatusResponse, ShopDetail, ShopStatus as ProtoShopStatus,
-    ShopSummary, UnfreezeShopRequest, ok_status, to_business_status, to_transport_status,
+    FreezeShopRequest, GetMerchantShopRequest, GetMerchantShopResponse, GetShopRequest,
+    GetShopResponse, IdentityState, ListShopsRequest, ListShopsResponse,
+    MerchantShopDetail as ProtoMerchantShopDetail, SetShopStatusResponse, ShopDetail,
+    ShopStatus as ProtoShopStatus, ShopSummary, UnfreezeShopRequest, UpdateMerchantShopRequest,
+    UpdateMerchantShopResponse, UploadShopLogoRequest, UploadShopLogoResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn list_shops(
@@ -78,6 +81,71 @@ pub async fn get_shop(
     }
 }
 
+pub async fn get_merchant_shop(
+    grpc: &IdentityState,
+    request: Request<GetMerchantShopRequest>,
+) -> Result<Response<GetMerchantShopResponse>, Status> {
+    let shop_id = parse_shop_id(&request.into_inner().shop_id)?;
+
+    match shop::get_merchant_shop(&grpc.db, shop_id).await {
+        Ok(model) => Ok(Response::new(GetMerchantShopResponse {
+            status: Some(ok_status()),
+            shop: Some(to_merchant_shop(grpc, model)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetMerchantShopResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_merchant_shop(
+    grpc: &IdentityState,
+    request: Request<UpdateMerchantShopRequest>,
+) -> Result<Response<UpdateMerchantShopResponse>, Status> {
+    let input = request.into_inner();
+    let shop_id = parse_shop_id(&input.shop_id)?;
+
+    match shop::update_description(&grpc.db, shop_id, input.description).await {
+        Ok(model) => Ok(Response::new(UpdateMerchantShopResponse {
+            status: Some(ok_status()),
+            shop: Some(to_merchant_shop(grpc, model)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateMerchantShopResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn upload_shop_logo(
+    grpc: &IdentityState,
+    request: Request<UploadShopLogoRequest>,
+) -> Result<Response<UploadShopLogoResponse>, Status> {
+    let input = request.into_inner();
+    let shop_id = parse_shop_id(&input.shop_id)?;
+
+    match shop::upload_logo(&grpc.db, grpc.media.as_ref(), shop_id, input.image).await {
+        Ok(key) => Ok(Response::new(UploadShopLogoResponse {
+            status: Some(ok_status()),
+            logo_url: shop::logo_url(grpc.media.as_ref(), Some(&key)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UploadShopLogoResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
 pub async fn freeze_shop(
     grpc: &IdentityState,
     request: Request<FreezeShopRequest>,
@@ -136,6 +204,22 @@ fn parse_status_filter(value: i32) -> Result<Option<DomainShopStatus>, Status> {
         Ok(ProtoShopStatus::Active) => Ok(Some(DomainShopStatus::Active)),
         Ok(ProtoShopStatus::Frozen) => Ok(Some(DomainShopStatus::Frozen)),
         Err(_) => Err(Status::invalid_argument("店铺状态不正确")),
+    }
+}
+
+fn parse_shop_id(raw: &str) -> Result<Uuid, Status> {
+    Uuid::parse_str(raw).map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))
+}
+
+fn to_merchant_shop(grpc: &IdentityState, model: Model) -> ProtoMerchantShopDetail {
+    ProtoMerchantShopDetail {
+        id: model.id.to_string(),
+        name: model.name,
+        description: model.description.unwrap_or_default(),
+        logo_url: shop::logo_url(grpc.media.as_ref(), model.logo_key.as_deref()),
+        status: shop_status_label(model.status).to_owned(),
+        created_at: model.created_at.to_rfc3339(),
+        updated_at: model.updated_at.to_rfc3339(),
     }
 }
 

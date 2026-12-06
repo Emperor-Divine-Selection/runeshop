@@ -1,3 +1,4 @@
+use media::{MediaError, MediaKind, MediaStore};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
@@ -64,6 +65,64 @@ pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail
     })
 }
 
+/// 商家端店铺资料：简介和 logo。
+pub async fn get_merchant_shop<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+) -> Result<Model, ServiceError> {
+    shop::find_by_id(db, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))
+}
+
+/// 空串 = 清空简介；`None` = 不修改。
+pub async fn update_description(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    description: Option<String>,
+) -> Result<Model, ServiceError> {
+    let Some(raw) = description else {
+        return get_merchant_shop(db, shop_id).await;
+    };
+
+    let description = normalize_description(&raw)?;
+    shop::update_description(db, shop_id, description)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("店铺不存在".to_owned()))
+}
+
+/// 上传顺序：先传新图 → 再写 DB → 成功后才删旧图（§11.6）。
+pub async fn upload_logo(
+    db: &DatabaseConnection,
+    media: &MediaStore,
+    shop_id: Uuid,
+    bytes: Vec<u8>,
+) -> Result<String, ServiceError> {
+    let shop = get_merchant_shop(db, shop_id).await?;
+    let old_key = shop.logo_key;
+
+    let new_key = media
+        .upload_image(MediaKind::shop_logo(shop_id), bytes)
+        .await
+        .map_err(to_media_error)?;
+
+    let saved = shop::update_logo_key(db, shop_id, Some(new_key.clone())).await?;
+    if !saved {
+        cleanup_new(media, &new_key).await;
+        return Err(ServiceError::StateChanged("店铺不存在".to_owned()));
+    }
+
+    cleanup_old(media, old_key, &new_key).await;
+    Ok(new_key)
+}
+
+/// 拼店铺 logo 地址；未设置时返回空串。
+pub fn logo_url(media: &MediaStore, logo_key: Option<&str>) -> String {
+    logo_key
+        .map(|key| media.public_url(key))
+        .unwrap_or_default()
+}
+
 pub async fn freeze(db: &DatabaseConnection, shop_id: Uuid) -> Result<Model, ServiceError> {
     set_status(db, shop_id, ShopStatus::Frozen, "shop.frozen").await
 }
@@ -107,5 +166,52 @@ fn status_label(status: &ShopStatus) -> &'static str {
     match status {
         ShopStatus::Active => "active",
         ShopStatus::Frozen => "frozen",
+    }
+}
+
+const MAX_DESCRIPTION_CHARS: usize = 500;
+
+fn normalize_description(raw: &str) -> Result<Option<String>, ServiceError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+
+    if trimmed.chars().count() > MAX_DESCRIPTION_CHARS {
+        return Err(ServiceError::InvalidParams(format!(
+            "店铺简介不能超过 {MAX_DESCRIPTION_CHARS} 个字符"
+        )));
+    }
+
+    Ok(Some(trimmed.to_owned()))
+}
+
+async fn cleanup_new(media: &MediaStore, key: &str) {
+    if let Err(err) = media.delete(key).await {
+        tracing::error!(error = %err, key = %key, "保存店铺 logo 失败后，清理新图片也失败");
+    }
+}
+
+async fn cleanup_old(media: &MediaStore, old_key: Option<String>, new_key: &str) {
+    let Some(old_key) = old_key else {
+        return;
+    };
+    if old_key == new_key {
+        return;
+    }
+    if let Err(err) = media.delete(&old_key).await {
+        tracing::warn!(error = %err, key = %old_key, "删除旧店铺 logo 失败");
+    }
+}
+
+fn to_media_error(err: MediaError) -> ServiceError {
+    match &err {
+        MediaError::TooLarge { .. } | MediaError::InvalidImage(_) => {
+            ServiceError::InvalidParams(err.user_message())
+        }
+        MediaError::Config(_) | MediaError::Storage(_) => {
+            tracing::error!(error = %err, "保存店铺 logo 失败");
+            ServiceError::Internal("店铺 logo 保存失败".to_owned())
+        }
     }
 }

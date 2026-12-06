@@ -81,8 +81,12 @@
 - 三端头像：上传 / 替换 / 删除；`/me` 返回 `avatar_url`
 - catalog 完整商品域：类目、品牌、SPU、图集、规格、SKU、价格、参数（12 张表）
 - 商品创建：`POST /merchant/products` + `POST /merchant/products/images`（图片 / SKU / 参数一个事务）
+- 商品编辑：名称 / 副标题 / 描述 / 品牌 / 参数整体替换；商品图整体替换
+- SKU 管理：新增 / 改价 / 改状态 / 删除；规格组合创建后不可变，至少保留一个
+- 商品归档 / 恢复：`archived_at` 软删除；归档商品禁止编辑 / 上下架 / SKU 操作
 - 商品上下架：`POST /merchant/products/{id}/publish|off-shelf`（幂等，上架前重新校验）
-- 商家端商品读：`GET /merchant/products`、`GET /merchant/products/{id}`
+- 商家端商品读：`GET /merchant/products`、`GET /merchant/products/{id}`（含归档筛选）
+- 店铺资料：`GET/PATCH /merchant/shop` + `POST /merchant/shop/logo`（简介 / logo）
 - 顾客端商品读：`GET /products`、`GET /products/{id}`（只返回 on_sale，含店铺名聚合）
 - 店铺可见性投影：outbox → Redis Streams → catalog `shop_visibility` → 公开列表过滤
 - 异步可靠性：发布重试、消费者 pending 接管、死信 stream
@@ -100,7 +104,7 @@
 - merchant 前端：设密页 `/setup?token=...`、登录页
 - storefront
 
-**下一步**：§16 第 6 项库存 + 读聚合；投影对账作为异步收尾。
+**下一步**：商户员工 / 权限（§16 第 5.8 项），之后库存 + 读聚合；投影对账作为异步收尾。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -613,6 +617,20 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
+### 商家端店铺资料（2026-12-06 补）
+
+| 接口 | 认证 | body | 成功 | 失败 |
+|---|---|---|---|---|
+| `GET /merchant/shop` | merchant + `shop.profile` | 无 | `data:{id,name,description,logo_url,status,created_at,updated_at}` | `1002` / `1005` |
+| `PATCH /merchant/shop` | merchant + `shop.profile` | `{description?}` | 同上 | `1002` / `1003` 超过 500 字 / `1005` |
+| `POST /merchant/shop/logo` | merchant + `shop.profile` | 原始图片字节，≤5 MB | `data:{logo_url}` | `1002` / `1003` 格式或大小 / `413` 超大 |
+
+- `shops` 加 `description text`、`logo_key varchar(255)`；店名暂不允许商家改
+- `PATCH` 不传 `description` = 不修改；传空串 / 全空格 = 清空
+- logo key：`shops/{shop_id}/{uuid}.png`（`MediaKind::ShopLogo`，512 PNG）
+- 上传顺序同头像：新图 → 写 DB → 删旧图；写 DB 失败删新图，删旧图失败只记日志
+- `shop.profile` 目前只有 owner 的 `*` 能过；staff 授权等员工体系落地后再种
+
 ### 商品域（2026-12-06 补）
 
 **写**
@@ -623,12 +641,20 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `POST /merchant/products` | merchant + `product.manage` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
 | `POST /merchant/products/{id}/publish` | merchant + `product.manage` | 无 | `data:{id,status:"on_sale"}` | `1002` / `1003` 上架校验 / `1006` 不存在或不是自己的 |
 | `POST /merchant/products/{id}/off-shelf` | merchant + `product.manage` | 无 | `data:{id,status:"off_shelf"}` | `1002` / `1006` 草稿或不存在 |
+| `PATCH /merchant/products/{id}` | merchant + `product.manage` | `{name?,subtitle?,description?,brand_id?}` | 完整商品详情 | `1002` / `1003` / `1006` 不存在 / 已归档 |
+| `PATCH /merchant/products/{id}/attributes` | merchant + `product.manage` | `{attributes[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
+| `PUT /merchant/products/{id}/images` | merchant + `product.manage` | `{images[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
+| `POST /merchant/products/{id}/skus` | merchant + `product.manage` | SKU 规格组合 + 价格 | 完整商品详情 | `1002` / `1003` 组合重复 / `1006` |
+| `PATCH /merchant/skus/{id}` | merchant + `product.manage` | `{code?,price_cents?,original_price_cents?,status?}` | 完整商品详情 | `1002` / `1003` / `1006` |
+| `DELETE /merchant/skus/{id}` | merchant + `product.manage` | 无 | 完整商品详情 | `1002` / `1006` 最后一个 SKU |
+| `POST /merchant/products/{id}/archive` | merchant + `product.manage` | 无 | 详情 + `archived:true` | `1002` / `1006` |
+| `POST /merchant/products/{id}/restore` | merchant + `product.manage` | 无 | 详情 + `archived:false` | `1002` / `1006` |
 
 **读**
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /merchant/products?status=&page=&page_size=` | merchant + `product.manage` | `data:{items:[{id,name,subtitle,status,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
+| `GET /merchant/products?status=&archived=&page=&page_size=` | merchant + `product.manage` | `data:{items:[{id,name,subtitle,status,archived,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
 | `GET /merchant/products/{id}` | merchant + `product.manage` | 商品主体 + 类目 / 品牌名 + 图集 + SKU（含规格值）+ 参数 | `1002` / `1003` / `1006` |
 | `GET /products?category_id=&page=&page_size=` | 公开 | 只含 `on_sale`；`items:[{id,name,subtitle,cover_image_url,min_price_cents,max_price_cents}]` + `meta` | `1003` 类目 / 分页 |
 | `GET /products/{id}` | 公开 | 商品主体 + 类目 + 店铺名 + 图集 + 在售 SKU + 参数 | `1003` / `1006` |
@@ -648,6 +674,21 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 商品必须属于当前店铺；不存在 / 别人的商品统一 `1006 商品不存在`
 - 上架前重新校验：至少一张图、恰好一张封面、至少一个 SKU、类目 active、品牌 active、必填参数齐全
 - 重复上架 / 重复下架幂等；`draft` 直接下架返回 `1006`
+
+**编辑规则**
+
+- 类目创建后不可改；品牌可换 / 清空
+- 参数整体替换：先校验再删旧行，同一事务
+- 图片整体替换：新图写库提交后才删旧对象；旧对象删除失败只记日志
+- SKU 规格组合（`spec_signature`）创建后不可变；价格 / 编码 / 状态可改；
+  `original_price_cents: 0` = 清空划线价；至少保留 1 个 SKU
+- 归档商品禁止编辑 / 参数 / 图片 / SKU / 上下架，返回 `1006 商品已归档，请先恢复`
+
+**归档规则**
+
+- 归档同时置为 `off_shelf` 并写 `archived_at`；恢复只清 `archived_at`，不会自动上架
+- 商家列表默认排除归档；`?archived=true` 只看归档；公开列表 / 详情过滤归档
+- 归档 / 恢复幂等
 
 **店铺可见性（异步）**
 
@@ -1322,7 +1363,18 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       运营端：类目 / 品牌 / 规格组 / 规格值 / 类目参数 / 参数选项 CRUD
       商家端：类目树 / 参数 / 品牌 / 规格组只读
       权限：`category.manage` / `brand.manage` / `spec.manage` / `attribute.manage`
-- [ ] **6. 库存 + 读聚合** ← 当前：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
+- [x] **5.6 商户端商品编辑 / 图片 / SKU / 归档** ✅ 2026-12-06
+      编辑名称 / 副标题 / 描述 / 品牌；参数整体替换；图集整体替换（旧对象提交后清理）
+      SKU 增删改：规格组合不可变、改价 / 状态、至少保留一个
+      归档 `archived_at` 软删除 + 恢复；归档商品禁止编辑 / 上下架 / SKU 操作
+      验收：编辑 / 参数 / 图集生效；SKU 组合重复 1003；最后一个 SKU 不能删；
+            归档 / 恢复幂等；归档后公开列表归零
+- [x] **5.7 店铺资料** ✅ 2026-12-06
+      `shops` 加 `description` / `logo_key`；`GET/PATCH /merchant/shop` + `POST /merchant/shop/logo`
+      `MediaKind::ShopLogo` → `shops/{shop_id}/{uuid}.png`；权限 `shop.profile`
+      验收：简介修改 / 清空 / 超长 1003；logo 上传 / 替换后旧图 404；非图片 1003；无 Cookie 1002
+- [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
+- [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
 - [ ] **9. 支付回调**：幂等 + 重放 + 对账

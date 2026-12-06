@@ -2,7 +2,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{delete, get, patch, post, put},
+    routing::{get, patch, post, put},
 };
 use common::role::Role;
 
@@ -13,6 +13,7 @@ use crate::state::GatewayState;
 use crate::transport::extract::MAX_IMAGE_BYTES;
 
 const PRODUCT_MANAGE: &str = "product.manage";
+const SHOP_PROFILE: &str = "shop.profile";
 
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
@@ -207,6 +208,32 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)
                 .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/shop",
+            get(merchant::get_shop)
+                .patch(merchant::update_shop)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), SHOP_PROFILE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/shop/logo",
+            post(merchant::upload_logo)
+                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), SHOP_PROFILE),
+                    require_permission,
+                ))
                 .route_layer(middleware::from_fn_with_state(
                     (state.clone(), Role::Merchant),
                     auth_middleware,

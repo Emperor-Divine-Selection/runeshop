@@ -6,6 +6,7 @@ use common::response::Meta;
 use serde::{Deserialize, Serialize};
 use tonic::metadata::MetadataValue;
 
+use super::common::{attach_merchant_metadata, fetch_shop_id};
 use crate::{
     grpc::catalog::{
         AddProductSkuRequest, ArchiveProductRequest, CreateProductAttribute, CreateProductImage,
@@ -335,54 +336,6 @@ pub async fn off_shelf_product(
         id: reply.id,
         status: reply.product_status,
     }))
-}
-
-async fn fetch_shop_id(
-    state: &GatewayState,
-    current: &CurrentUser,
-) -> Result<Result<String, BusinessStatus>, ApiError> {
-    let mut identity = state.identity.clone();
-
-    let merchant = identity
-        .get_merchant(GetMerchantRequest {
-            user_id: current.id.clone(),
-        })
-        .await?
-        .into_inner();
-
-    let Some(status) = merchant.status else {
-        return Err(ApiError::internal(
-            "身份服务（identity）返回的数据缺少状态字段（status）",
-        ));
-    };
-    if status.code != 0 {
-        return Ok(Err(BusinessStatus {
-            code: status.code,
-            message: status.message,
-        }));
-    }
-
-    Ok(Ok(merchant.shop_id))
-}
-
-fn attach_merchant_metadata<T>(
-    request: &mut tonic::Request<T>,
-    shop_id: &str,
-    merchant_id: &str,
-) -> Result<(), ApiError> {
-    let shop_id = MetadataValue::try_from(shop_id)
-        .map_err(|_| ApiError::internal("店铺编号无法写入 gRPC metadata"))?;
-    request
-        .metadata_mut()
-        .insert(common::metadata::SHOP_ID, shop_id);
-
-    let merchant_id = MetadataValue::try_from(merchant_id)
-        .map_err(|_| ApiError::internal("商户编号无法写入 gRPC metadata"))?;
-    request
-        .metadata_mut()
-        .insert(common::metadata::MERCHANT_ID, merchant_id);
-
-    Ok(())
 }
 
 #[derive(Deserialize)]
