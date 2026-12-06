@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if ss -ltn 2>/dev/null | grep -qE ':(8080|50051|50052)( |$)'; then
+  echo "端口已被占用（8080 / 50051 / 50052）" >&2
+  echo "先运行 ./dev/stop.sh，或停掉已有的 dev/run.sh" >&2
+  exit 1
+fi
+
 pids=()
 
 cleanup() {

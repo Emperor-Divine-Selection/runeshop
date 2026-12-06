@@ -36,3 +36,11 @@ Ctrl+C 会一起停掉三个 watcher。
 - gateway 启动失败会自动重试，等 identity 就绪
 - operator 前端需要另外启动 Caddy 代理（见 AGENTS.md §17.1）
 - 如果端口被旧的 `cargo run` 占用，先停掉旧进程
+
+## 停止
+
+```bash
+./dev/stop.sh
+```
+
+会停掉 `dev/run.sh`、三个 cargo-watch 和三个服务进程。
