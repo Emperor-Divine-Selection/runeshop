@@ -86,6 +86,8 @@
 - 顾客端商品读：`GET /products`、`GET /products/{id}`（只返回 on_sale，含店铺名聚合）
 - 店铺可见性投影：outbox → Redis Streams → catalog `shop_visibility` → 公开列表过滤
 - 异步可靠性：发布重试、消费者 pending 接管、死信 stream
+- 运营端字典：类目 / 品牌 / 规格组 / 规格值 / 类目参数 / 参数选项
+- 商家端字典读取：类目树 / 参数 / 品牌 / 规格组
 - identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
@@ -94,7 +96,7 @@
 
 - order：库存、下单、取消、支付
 - 店铺可见性投影对账（identity 全量重建）
-- operator 字典管理：类目 / 品牌 / 规格 / 参数
+- 运营商品监管：全平台商品列表 / 详情 / 强制下架
 - merchant 前端：设密页 `/setup?token=...`、登录页
 - storefront
 
@@ -116,6 +118,7 @@
 | 12-05 | catalog 完整商品域：12 张表、entity、完整创建、上下架、商家端读、顾客端读 |
 | 12-05 | identity：`set_updated_at` 函数 + 7 张表触发器 |
 | 12-06 | outbox + Redis Streams + `shop_visibility` 投影 + 公开列表过滤 + 重试/死信 |
+| 12-06 | 运营端字典管理（类目 / 品牌 / 规格 / 参数）+ 商家端字典读取 |
 
 - 旧单体实现存档在 tag `legacy-monolith-20261111`（`5e6132e`）：
   `git fetch origin tag legacy-monolith-20261111 && git switch --detach legacy-monolith-20261111`
@@ -662,6 +665,93 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 公开详情由 gateway 调 identity `GetShop`；店铺冻结返回 `1006`
 - 投影对账（identity 全量重建）尚未做，见 §15 第 10 项
 
+### 字典管理（运营端，2026-12-06 补）
+
+权限：`category.manage` / `brand.manage` / `spec.manage` / `attribute.manage`。
+目前只有 super_admin 的 `*` 能过；reviewer 还没授。
+
+**类目**
+
+```
+GET    /operator/categories?status=
+POST   /operator/categories
+PATCH  /operator/categories/{id}
+DELETE /operator/categories/{id}
+POST   /operator/categories/{id}/move
+POST   /operator/categories/{id}/enable
+POST   /operator/categories/{id}/disable
+```
+
+- 最多 3 级；同父类目名大小写不敏感唯一
+- 移动不能形成环，移动后整棵子树深度仍 ≤ 3
+- 删除只允许空类目（无子类目、无商品）
+- 可见性沿祖先链判断：父类目停用 → 整棵子树隐藏
+
+**品牌**
+
+```
+GET    /operator/brands?status=&page=&page_size=
+POST   /operator/brands
+PATCH  /operator/brands/{id}
+DELETE /operator/brands/{id}
+POST   /operator/brands/{id}/enable
+POST   /operator/brands/{id}/disable
+POST   /operator/brands/logo
+```
+
+- 品牌名大小写不敏感唯一；logo key 必须以 `brands/` 开头
+- 有商品的品牌禁止删除
+- 停用只影响新建 / 上架时能否选它，不影响已有商品展示
+- `PATCH` 不传 `logo_key` = 不改；传空串 = 清空
+
+**规格组 / 规格值**
+
+```
+GET    /operator/spec-groups
+POST   /operator/spec-groups
+PATCH  /operator/spec-groups/{id}
+DELETE /operator/spec-groups/{id}
+POST   /operator/spec-groups/{id}/values
+PATCH  /operator/spec-values/{id}
+DELETE /operator/spec-values/{id}
+```
+
+- 组名大小写不敏感唯一；同组值唯一，不同组可同值
+- 被 SKU 使用的值 / 组禁止删除（1006）
+
+**类目参数 / 参数选项**
+
+```
+GET    /operator/categories/{id}/attributes
+POST   /operator/categories/{id}/attributes
+PATCH  /operator/attributes/{id}
+DELETE /operator/attributes/{id}
+POST   /operator/attributes/{id}/options
+PATCH  /operator/attribute-options/{id}
+DELETE /operator/attribute-options/{id}
+```
+
+- 同类目下参数名大小写不敏感唯一
+- `input_type`：`text` / `number` / `select`；只有 `select` 允许加选项
+- 参数被商品使用后不能改输入类型、不能删除
+- 有选项的 `select` 改成 `text` / `number` 前必须先删选项
+
+### 商家端字典读取（2026-12-06 补）
+
+认证：merchant + `product.manage`。
+
+```
+GET /merchant/categories                     active 类目树，节点带 is_leaf
+GET /merchant/categories/{id}/attributes     类目参数 + 选项
+GET /merchant/brands                         只返回 active，分页
+GET /merchant/spec-groups                    规格组 + 值
+```
+
+- 类目树只含 effective active；停用父类目后整棵子树不出现
+- 品牌只返回 active
+- 规格组没有状态，全部返回
+- 商家创建商品时使用的 category_id / brand_id / spec_value_ids / attribute_id / option_id 都从这组接口取
+
 ---
 
 ## 8. proto 契约
@@ -1116,6 +1206,9 @@ crates/<service>/
 grpc/（协议层） → service/（业务规则） → store/（SQL） → model/（entity）
 ```
 
+catalog 的 `grpc/` 再按领域拆：`service.rs` 只做 CatalogService 的转发，
+`product/`、`category.rs`、`brand.rs`、`spec.rs`、`attribute.rs` 各管一块。
+
 crate 级：`common ← identity / catalog / order / gateway`；`gateway → 全部`；
 **identity / catalog / order 之间零依赖**，需要协作一律走 gRPC。
 
@@ -1225,6 +1318,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       店铺可见性：outbox + Redis Streams + `shop_visibility` 投影 + 公开列表过滤；
       消费者 pending 接管（`XPENDING` + `XCLAIM`）与死信已完成
       **未做**：投影对账、outbox 已发布行清理
+- [x] **5.5 字典管理** ✅ 2026-12-06
+      运营端：类目 / 品牌 / 规格组 / 规格值 / 类目参数 / 参数选项 CRUD
+      商家端：类目树 / 参数 / 品牌 / 规格组只读
+      权限：`category.manage` / `brand.manage` / `spec.manage` / `attribute.manage`
 - [ ] **6. 库存 + 读聚合** ← 当前：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
