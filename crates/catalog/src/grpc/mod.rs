@@ -4,5 +4,6 @@ mod category;
 mod common;
 mod product;
 mod service;
+mod spec;
 
 include!(concat!(env!("OUT_DIR"), "/catalog.v1.rs"));

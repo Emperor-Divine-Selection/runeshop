@@ -7,6 +7,7 @@ mod merchant;
 mod password;
 mod profile;
 mod shop;
+mod spec;
 
 pub use application::*;
 pub use auth::*;
@@ -17,6 +18,7 @@ pub use merchant::*;
 pub use password::*;
 pub use profile::*;
 pub use shop::*;
+pub use spec::*;
 
 use common::code::ApiCode;
 

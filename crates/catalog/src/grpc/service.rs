@@ -2,17 +2,21 @@ use tonic::{Request, Response, Status};
 
 use super::{
     CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest, CreateCategoryResponse,
-    CreateProductRequest, CreateProductResponse, DeleteBrandRequest, DeleteBrandResponse,
-    DeleteCategoryRequest, DeleteCategoryResponse, GetMerchantProductRequest,
+    CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest, CreateSpecGroupResponse,
+    CreateSpecValueRequest, CreateSpecValueResponse, DeleteBrandRequest, DeleteBrandResponse,
+    DeleteCategoryRequest, DeleteCategoryResponse, DeleteSpecGroupRequest, DeleteSpecGroupResponse,
+    DeleteSpecValueRequest, DeleteSpecValueResponse, GetMerchantProductRequest,
     GetMerchantProductResponse, GetPublicProductRequest, GetPublicProductResponse,
     ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest, ListCategoriesResponse,
     ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
-    ListPublicProductsResponse, MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest,
-    OffShelfProductResponse, PublishProductRequest, PublishProductResponse, SetBrandStatusRequest,
-    SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
-    UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
-    UploadBrandLogoRequest, UploadBrandLogoResponse, UploadProductImageRequest,
-    UploadProductImageResponse, catalog_service_server::CatalogService,
+    ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
+    MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
+    PublishProductResponse, SetBrandStatusRequest, SetBrandStatusResponse,
+    SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateBrandRequest, UpdateBrandResponse,
+    UpdateCategoryRequest, UpdateCategoryResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
+    UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
+    UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
+    catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -157,5 +161,54 @@ impl CatalogService for CatalogState {
         request: Request<UploadBrandLogoRequest>,
     ) -> Result<Response<UploadBrandLogoResponse>, Status> {
         super::brand::upload_brand_logo(self, request).await
+    }
+
+    async fn list_spec_groups(
+        &self,
+        request: Request<ListSpecGroupsRequest>,
+    ) -> Result<Response<ListSpecGroupsResponse>, Status> {
+        super::spec::list_spec_groups(self, request).await
+    }
+
+    async fn create_spec_group(
+        &self,
+        request: Request<CreateSpecGroupRequest>,
+    ) -> Result<Response<CreateSpecGroupResponse>, Status> {
+        super::spec::create_spec_group(self, request).await
+    }
+
+    async fn update_spec_group(
+        &self,
+        request: Request<UpdateSpecGroupRequest>,
+    ) -> Result<Response<UpdateSpecGroupResponse>, Status> {
+        super::spec::update_spec_group(self, request).await
+    }
+
+    async fn delete_spec_group(
+        &self,
+        request: Request<DeleteSpecGroupRequest>,
+    ) -> Result<Response<DeleteSpecGroupResponse>, Status> {
+        super::spec::delete_spec_group(self, request).await
+    }
+
+    async fn create_spec_value(
+        &self,
+        request: Request<CreateSpecValueRequest>,
+    ) -> Result<Response<CreateSpecValueResponse>, Status> {
+        super::spec::create_spec_value(self, request).await
+    }
+
+    async fn update_spec_value(
+        &self,
+        request: Request<UpdateSpecValueRequest>,
+    ) -> Result<Response<UpdateSpecValueResponse>, Status> {
+        super::spec::update_spec_value(self, request).await
+    }
+
+    async fn delete_spec_value(
+        &self,
+        request: Request<DeleteSpecValueRequest>,
+    ) -> Result<Response<DeleteSpecValueResponse>, Status> {
+        super::spec::delete_spec_value(self, request).await
     }
 }

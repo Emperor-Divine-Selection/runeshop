@@ -171,6 +171,34 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             "/operator/brands/{id}/disable",
             guarded(post(operator::disable_brand), &state, "brand.manage"),
         )
+        .route(
+            "/operator/spec-groups",
+            guarded(
+                get(operator::list_spec_groups).post(operator::create_spec_group),
+                &state,
+                "spec.manage",
+            ),
+        )
+        .route(
+            "/operator/spec-groups/{id}",
+            guarded(
+                patch(operator::update_spec_group).delete(operator::delete_spec_group),
+                &state,
+                "spec.manage",
+            ),
+        )
+        .route(
+            "/operator/spec-groups/{id}/values",
+            guarded(post(operator::create_spec_value), &state, "spec.manage"),
+        )
+        .route(
+            "/operator/spec-values/{id}",
+            guarded(
+                patch(operator::update_spec_value).delete(operator::delete_spec_value),
+                &state,
+                "spec.manage",
+            ),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。
