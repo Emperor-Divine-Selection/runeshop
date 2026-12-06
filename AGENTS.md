@@ -637,6 +637,24 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 建组 / 改组 / 删组与 `audit_logs` 在**同一个事务**写入
   （`operator.role.created` / `.updated` / `.deleted`，带操作者、IP、UA、新旧权限）
 
+### 商户端员工账号（2026-12-06 补）
+
+权限：
+
+- `GET /merchant/staff` → `staff.view`
+- `POST /merchant/staff` → `staff.account.manage`
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /merchant/staff?page=&page_size=` | merchant + `staff.view` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta` | `1002` / `1005` |
+| `POST /merchant/staff` | merchant + `staff.account.manage` | `{username,email,password,role_id}` → 员工 | `1003` 参数 / `1004` 用户名或邮箱占用 / `1005` |
+
+- 直接建号，不走邮件；`password_hash` 直接落库
+- 只能绑定本店自建组；内置 `owner` 和别家店的组都返回 `1003`
+- `must_change_password = true`；首次登录强制改密下一步做
+- `status`：`pending`（还没设密码）/ `active` / `disabled`
+- 建号 + 审计同一事务：`merchant.staff.created`，带 `shop_id`、角色、IP、UA
+
 ### 商家端角色组（2026-12-06 补）
 
 权限：merchant + `staff.role.manage`（目前只有 owner 的 `*`；自建组勾不到这个码）。
@@ -1452,7 +1470,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `POST/PATCH/DELETE /merchant/roles`；shop_id 隔离 / 内置名保留 / 有员工不能删
       `audit_logs` 写 `scope = merchant` + `shop_id` + 新旧权限
       验收：建组 / 改名 / 删组成功；跨店 1006；owner 1006；非可分配 1003；重名 / 店主名 1004
-- [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
+- [x] **5.8.5 商户端员工列表 + 直接建号** ✅ 2026-12-06
+      `GET /merchant/staff`（staff.view）+ `POST /merchant/staff`（staff.account.manage）
+      直接设初始密码，写 `must_change_password = true`；只能绑本店自建组
+      验收：建号 / 列表 / 登录 / 权限生效；跨店组 1003；重名 1004；员工访问角色管理 1005
+- [ ] **5.8 商户员工 / 权限** ← 当前：首次登录改密 / 换组 / 停用 / 重置密码
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

@@ -10,6 +10,7 @@ pub mod operator;
 pub mod permission;
 pub mod role;
 pub mod shop;
+pub mod staff;
 pub mod validate;
 
 /// 登录输入：三端共用（用户名 + 明文密码）。

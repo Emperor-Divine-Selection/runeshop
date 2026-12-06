@@ -200,6 +200,19 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/merchant/staff",
+            guarded(
+                get(merchant::list_staff),
+                &state,
+                permission::merchant::STAFF_VIEW,
+            )
+            .merge(guarded(
+                post(merchant::create_staff),
+                &state,
+                permission::merchant::STAFF_ACCOUNT_MANAGE,
+            )),
+        )
+        .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)

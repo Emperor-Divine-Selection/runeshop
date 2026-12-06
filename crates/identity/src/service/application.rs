@@ -175,6 +175,7 @@ pub async fn approve(
             username: application.username.clone(),
             password_hash: None,
             email: application.email.clone(),
+            must_change_password: false,
         },
     )
     .await?;

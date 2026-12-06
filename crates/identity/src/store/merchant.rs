@@ -2,7 +2,7 @@ use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder,
+    QueryOrder, QuerySelect,
 };
 use uuid::Uuid;
 
@@ -21,6 +21,8 @@ pub struct NewMerchant {
     /// None = 未激活（等邀请链接设密码）
     pub password_hash: Option<String>,
     pub email: String,
+    /// true = 上级直接建号，首次登录必须改密
+    pub must_change_password: bool,
 }
 
 pub async fn create<C: ConnectionTrait>(db: &C, data: NewMerchant) -> Result<Model, StoreError> {
@@ -31,6 +33,7 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewMerchant) -> Result<Mod
         username: Set(data.username),
         password_hash: Set(data.password_hash),
         email: Set(data.email),
+        must_change_password: Set(data.must_change_password),
         ..Default::default()
     }
     .insert(db)
@@ -67,6 +70,28 @@ pub async fn count_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<
         .filter(Column::RoleId.eq(role_id))
         .count(db)
         .await?)
+}
+
+/// 本店账号列表：店主 + 员工，按创建时间倒序；带 `id` 做 tiebreaker。
+pub async fn list_by_shop_page<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+    page: u64,
+    page_size: u64,
+) -> Result<(Vec<Model>, u64), StoreError> {
+    let query = Merchants::find()
+        .filter(Column::ShopId.eq(shop_id))
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id);
+
+    let total = query.clone().count(db).await?;
+    let items = query
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all(db)
+        .await?;
+
+    Ok((items, total))
 }
 
 /// `merchants.username` 是全局唯一，所以 `.one()` 是安全的。

@@ -16,6 +16,7 @@ mod permission;
 mod role;
 mod session;
 mod shop;
+mod staff;
 
 include!(concat!(env!("OUT_DIR"), "/identity.v1.rs"));
 
@@ -145,6 +146,20 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<DeleteMerchantRoleRequest>,
     ) -> Result<Response<DeleteMerchantRoleResponse>, Status> {
         role::delete_merchant_role(self, request).await
+    }
+
+    async fn list_merchant_staff(
+        &self,
+        request: Request<ListMerchantStaffRequest>,
+    ) -> Result<Response<ListMerchantStaffResponse>, Status> {
+        staff::list_merchant_staff(self, request).await
+    }
+
+    async fn create_merchant_staff(
+        &self,
+        request: Request<CreateMerchantStaffRequest>,
+    ) -> Result<Response<CreateMerchantStaffResponse>, Status> {
+        staff::create_merchant_staff(self, request).await
     }
 
     async fn create_operator_role(

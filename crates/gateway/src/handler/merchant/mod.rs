@@ -8,6 +8,7 @@ mod product;
 mod profile;
 mod role;
 mod shop;
+mod staff;
 
 pub use application::*;
 pub use auth::*;
@@ -18,3 +19,4 @@ pub use product::*;
 pub use profile::*;
 pub use role::*;
 pub use shop::*;
+pub use staff::*;

@@ -19,6 +19,7 @@ pub struct Model {
     pub status: OperatorStatus,
     pub nickname: Option<String>,
     pub avatar_key: Option<String>,
+    pub must_change_password: bool,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

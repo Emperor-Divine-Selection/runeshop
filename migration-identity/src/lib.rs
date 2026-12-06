@@ -21,6 +21,7 @@ mod m20261206_130000_rename_role_code_and_reviewer;
 mod m20261206_150000_create_permissions;
 mod m20261206_160000_add_shop_roles;
 mod m20261206_170000_create_audit_logs;
+mod m20261206_180000_add_must_change_password;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -45,6 +46,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261206_150000_create_permissions::Migration),
             Box::new(m20261206_160000_add_shop_roles::Migration),
             Box::new(m20261206_170000_create_audit_logs::Migration),
+            Box::new(m20261206_180000_add_must_change_password::Migration),
         ]
     }
 }
