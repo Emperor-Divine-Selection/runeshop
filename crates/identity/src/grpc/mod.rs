@@ -395,6 +395,13 @@ impl identity_service_server::IdentityService for IdentityState {
         shop::get_shop(self, request).await
     }
 
+    async fn get_shops(
+        &self,
+        request: Request<GetShopsRequest>,
+    ) -> Result<Response<GetShopsResponse>, Status> {
+        shop::get_shops(self, request).await
+    }
+
     async fn freeze_shop(
         &self,
         request: Request<FreezeShopRequest>,

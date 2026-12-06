@@ -7,11 +7,11 @@ use crate::service::shop;
 
 use super::{
     FreezeShopRequest, GetMerchantShopRequest, GetMerchantShopResponse, GetShopRequest,
-    GetShopResponse, IdentityState, ListShopsRequest, ListShopsResponse,
-    MerchantShopDetail as ProtoMerchantShopDetail, SetShopStatusResponse, ShopDetail,
-    ShopStatus as ProtoShopStatus, ShopSummary, UnfreezeShopRequest, UpdateMerchantShopRequest,
-    UpdateMerchantShopResponse, UploadShopLogoRequest, UploadShopLogoResponse, ok_status,
-    to_business_status, to_transport_status,
+    GetShopResponse, GetShopsRequest, GetShopsResponse, IdentityState, ListShopsRequest,
+    ListShopsResponse, MerchantShopDetail as ProtoMerchantShopDetail, SetShopStatusResponse,
+    ShopDetail, ShopStatus as ProtoShopStatus, ShopSummary, UnfreezeShopRequest,
+    UpdateMerchantShopRequest, UpdateMerchantShopResponse, UploadShopLogoRequest,
+    UploadShopLogoResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn list_shops(
@@ -37,6 +37,38 @@ pub async fn list_shops(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ListShopsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn get_shops(
+    grpc: &IdentityState,
+    request: Request<GetShopsRequest>,
+) -> Result<Response<GetShopsResponse>, Status> {
+    let input = request.into_inner();
+    let shop_ids = input
+        .shop_ids
+        .iter()
+        .map(|raw| {
+            Uuid::parse_str(raw)
+                .map_err(|_| Status::invalid_argument("店铺编号格式不正确（shop_id）"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    match shop::get_many(&grpc.db, &shop_ids).await {
+        Ok(shops) => Ok(Response::new(GetShopsResponse {
+            status: Some(ok_status()),
+            shops: shops
+                .into_iter()
+                .map(|shop| to_proto_shop(grpc, shop))
+                .collect(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetShopsResponse {
                 status: Some(status),
                 ..Default::default()
             })),

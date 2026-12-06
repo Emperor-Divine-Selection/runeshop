@@ -8,6 +8,7 @@ pub mod brands;
 pub mod categories;
 pub mod product_attribute_values;
 pub mod product_images;
+pub mod product_moderation_logs;
 pub mod product_skus;
 pub mod products;
 pub mod sea_orm_active_enums;

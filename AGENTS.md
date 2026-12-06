@@ -668,7 +668,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `PATCH /operator/roles/{id}` | operator + `operator.role.manage` | `{name?, permissions?}` → 角色组 | `1003` / `1004` / `1006` 受保护或不存在 |
 | `DELETE /operator/roles/{id}` | operator + `operator.role.manage` | `200 + code:0` | `1006` 受保护 / 还有账号 / 不存在 |
 
-- 权限目录从 `identity_db.permissions` 读（`scope = operator`，38 条）
+- 权限目录从 `identity_db.permissions` 读（`scope = operator`，41 条）
 - 受保护角色返回 `permissions: ["*"]`；`reviewer` 返回真实权限码
 - 角色列表一次批量查权限，避免 N+1
 - 自建组保存权限时校验：码存在、scope 对齐、`assignable = true`
@@ -810,6 +810,23 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 公开列表 `LEFT JOIN shop_visibility`：`frozen` 隐藏；没有投影行按 `active`（fail-open）
 - 公开详情由 gateway 调 identity `GetShop`；店铺冻结返回 `1006`
 - 投影对账（identity 全量重建）尚未做，见 §15 第 10 项
+
+### 商品监管（运营端，2026-12-06 补）
+
+权限：`product.view` / `product.force_off_shelf` / `product.allow_publish`（运营 scope）。
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /operator/products?status=&shop_id=&archived=&page=&page_size=` | operator + `product.view` | 全平台商品 + 店铺名 / logo | `1003` / `1005` |
+| `GET /operator/products/{id}` | operator + `product.view` | 商品详情 + 店铺资料 + 强制下架信息 | `1005` / `1006` |
+| `POST /operator/products/{id}/force-off-shelf` | operator + `product.force_off_shelf` | `{reason}` → 商品详情 | `1003` 原因 2–200 字 / `1006` 不在售或已归档 |
+| `POST /operator/products/{id}/allow-publish` | operator + `product.allow_publish` | 商品详情（仍未上架） | `1006` 没被强制下架 |
+
+- 强制下架：`status = off_shelf`，写 `forced_off_shelf_at / by / reason`
+- 商家上架时检查强制标记：命中返回 `1006 商品已被运营强制下架`
+- 「解除」只清标记，不自动上架；商家自己重新上架
+- 监管历史写 `catalog_db.product_moderation_logs`（product / shop / operator / action / reason）
+- 当前只支持强制下架在售商品；草稿 / 已下架 / 归档统一 `1006`
 
 ### 字典管理（运营端，2026-12-06 补）
 
@@ -1497,12 +1514,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **5.8.0 角色组表结构** ✅ 2026-12-06
       `merchant_roles` 加 `shop_id` / `is_protected`；自建组按店唯一
       `operator_roles` 加 `is_protected`；`permissions` 加 `assignable`
-      新增员工 / 账号 / 角色 / 审计权限码（商户 22、运营 38）
+      新增员工 / 账号 / 角色 / 审计权限码（商户 22、运营 41）
       验收：owner / super_admin 标记受保护；迁移后登录与列表正常
 - [x] **5.8.1 运营端角色组只读接口** ✅ 2026-12-06
       `GET /operator/permissions`：从 DB 读运营权限目录
       `GET /operator/roles`：角色组 + 权限，受保护组返回 `["*"]`
-      验收：super_admin 38 条权限 / 2 个角色；reviewer 访问 `1005`
+      验收：super_admin 41 条权限 / 2 个角色；reviewer 访问 `1005`
 - [x] **5.8.2 运营端角色组写接口 + 审计** ✅ 2026-12-06
       `POST/PATCH/DELETE /operator/roles`；权限校验 / 受保护角色 / 有账号不能删
       `audit_logs` 表：操作者、动作、目标、新旧权限、IP、UA
@@ -1548,6 +1565,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **5.9.2 运营商户详情** ✅ 2026-12-06
       `GET /operator/merchants/{id}`：账号 + 角色 + 状态 + 店铺 logo / 简介 + 注册时间
       验收：mailtest 详情正常；不存在 1006；未激活静态路由不受影响
+- [x] **5.10 商品监管** ✅ 2026-12-06
+      运营全平台商品列表 / 详情；强制下架 + 解除；商品详情带店铺 logo
+      `products` 加强制下架字段；`product_moderation_logs` 记监管历史
+      商家上架检查强制标记；解除后需商家自己上架
+      验收：下架后商家上架 1006；解除后可上架；原因太短 1003；auditor 无权限 1005
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

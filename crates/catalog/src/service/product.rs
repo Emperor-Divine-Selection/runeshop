@@ -14,6 +14,7 @@ use crate::service::error::ServiceError;
 use crate::store::product::{self, NewProduct};
 use crate::store::product_attribute_value::{self, NewProductAttributeValue};
 use crate::store::product_image::{self, NewProductImage};
+use crate::store::product_moderation::{self, NewModerationLog};
 use crate::store::product_sku::{self, NewProductSku};
 use crate::store::sku_spec_value::{self, NewSkuSpecValue};
 use crate::store::{attribute, brand, category, spec_group, spec_value};
@@ -23,6 +24,7 @@ const MAX_NAME_CHARS: usize = 255;
 const MAX_SUBTITLE_CHARS: usize = 255;
 const MAX_SKU_CODE_CHARS: usize = 64;
 const MAX_IMAGE_KEY_CHARS: usize = 255;
+const MAX_MODERATION_REASON_CHARS: usize = 200;
 
 #[derive(Debug)]
 pub struct CreateProductInput {
@@ -90,6 +92,15 @@ pub struct ListProductsInput {
 }
 
 #[derive(Debug)]
+pub struct ListOperatorProductsInput {
+    pub status: Option<String>,
+    pub shop_id: Option<String>,
+    pub archived: bool,
+    pub page: i32,
+    pub page_size: i32,
+}
+
+#[derive(Debug)]
 pub struct ProductList {
     pub items: Vec<ProductListItem>,
     pub total: u64,
@@ -100,10 +111,12 @@ pub struct ProductList {
 #[derive(Debug)]
 pub struct ProductListItem {
     pub id: Uuid,
+    pub shop_id: Uuid,
     pub name: String,
     pub subtitle: Option<String>,
     pub status: ProductStatus,
     pub archived: bool,
+    pub forced_off_shelf: bool,
     pub cover_image_key: Option<String>,
     pub min_price_cents: i32,
     pub max_price_cents: i32,
@@ -621,6 +634,7 @@ pub async fn publish_product(
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
     ensure_not_archived(&product)?;
+    ensure_not_forced_off_shelf(&product)?;
 
     if product.status == ProductStatus::OnSale {
         txn.commit().await?;
@@ -660,6 +674,95 @@ pub async fn off_shelf_product(
     let product = product::update_status(&txn, product.id, ProductStatus::OffShelf).await?;
     txn.commit().await?;
     Ok(product)
+}
+
+pub async fn force_off_shelf_product(
+    db: &DatabaseConnection,
+    raw_product_id: &str,
+    operator_id: Uuid,
+    reason: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let reason = normalize_moderation_reason(reason)?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id(&txn, product_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
+    if product.status != ProductStatus::OnSale {
+        return Err(ServiceError::StateChanged("商品不在售".to_owned()));
+    }
+
+    product::force_off_shelf(&txn, product_id, operator_id, reason.clone())
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    product_moderation::create(
+        &txn,
+        NewModerationLog {
+            id: Uuid::now_v7(),
+            product_id,
+            shop_id: product.shop_id,
+            operator_id,
+            action: "force_off_shelf".to_owned(),
+            reason: Some(reason),
+        },
+    )
+    .await?;
+
+    txn.commit().await?;
+    get_operator_product(db, &product_id.to_string()).await
+}
+
+pub async fn allow_publish_product(
+    db: &DatabaseConnection,
+    raw_product_id: &str,
+    operator_id: Uuid,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id(&txn, product_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+    ensure_not_archived(&product)?;
+    if product.forced_off_shelf_at.is_none() {
+        return Err(ServiceError::StateChanged("商品没有被强制下架".to_owned()));
+    }
+
+    product::allow_publish(&txn, product_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    product_moderation::create(
+        &txn,
+        NewModerationLog {
+            id: Uuid::now_v7(),
+            product_id,
+            shop_id: product.shop_id,
+            operator_id,
+            action: "allow_publish".to_owned(),
+            reason: None,
+        },
+    )
+    .await?;
+
+    txn.commit().await?;
+    get_operator_product(db, &product_id.to_string()).await
+}
+
+fn normalize_moderation_reason(raw: &str) -> Result<String, ServiceError> {
+    let reason = raw.trim();
+    let length = reason.chars().count();
+
+    if !(2..=MAX_MODERATION_REASON_CHARS).contains(&length) {
+        return Err(ServiceError::InvalidParams(format!(
+            "强制下架原因长度必须在 2–{MAX_MODERATION_REASON_CHARS} 个字符之间"
+        )));
+    }
+
+    Ok(reason.to_owned())
 }
 
 async fn validate_publishable<C: ConnectionTrait>(
@@ -1109,6 +1212,15 @@ fn ensure_not_archived(product: &Model) -> Result<(), ServiceError> {
     Ok(())
 }
 
+fn ensure_not_forced_off_shelf(product: &Model) -> Result<(), ServiceError> {
+    if product.forced_off_shelf_at.is_some() {
+        return Err(ServiceError::StateChanged(
+            "商品已被运营强制下架，请等待处理".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn normalize_name(raw: &str) -> Result<String, ServiceError> {
     let name = raw.trim();
     if name.is_empty() {
@@ -1178,10 +1290,80 @@ pub async fn list_products(
             let aggregate = aggregate_map.get(&product.id);
             ProductListItem {
                 id: product.id,
+                shop_id: product.shop_id,
                 name: product.name,
                 subtitle: product.subtitle,
                 status: product.status,
                 archived: product.archived_at.is_some(),
+                forced_off_shelf: product.forced_off_shelf_at.is_some(),
+                cover_image_key: cover_map.get(&product.id).cloned(),
+                min_price_cents: aggregate.map(|item| item.min_price_cents).unwrap_or(0),
+                max_price_cents: aggregate.map(|item| item.max_price_cents).unwrap_or(0),
+                sku_count: aggregate.map(|item| item.sku_count).unwrap_or(0),
+                created_at: product.created_at,
+                updated_at: product.updated_at,
+            }
+        })
+        .collect();
+
+    Ok(ProductList {
+        items,
+        total,
+        page: page as u32,
+        page_size: page_size as u32,
+    })
+}
+
+pub async fn list_operator_products(
+    db: &DatabaseConnection,
+    input: ListOperatorProductsInput,
+) -> Result<ProductList, ServiceError> {
+    let status = parse_product_status(input.status)?;
+    if input.page < 1 {
+        return Err(ServiceError::InvalidParams("页码必须大于 0".to_owned()));
+    }
+
+    let shop_id = match input.shop_id {
+        Some(raw) if !raw.is_empty() => Some(parse_uuid(&raw, "店铺编号")?),
+        _ => None,
+    };
+
+    let page = input.page as u64;
+    let page_size = normalize_page_size(input.page_size);
+    let archived = input.archived;
+
+    let products =
+        product::list_operator(db, status.clone(), shop_id, archived, page, page_size).await?;
+    let total = product::count_operator(db, status, shop_id, archived).await?;
+
+    let product_ids = products
+        .iter()
+        .map(|product| product.id)
+        .collect::<Vec<_>>();
+    let covers = product_image::find_covers_by_product_ids(db, &product_ids).await?;
+    let aggregates = product_sku::aggregate_by_product_ids(db, &product_ids, None).await?;
+
+    let cover_map = covers
+        .into_iter()
+        .map(|image| (image.product_id, image.image_key))
+        .collect::<HashMap<_, _>>();
+    let aggregate_map = aggregates
+        .into_iter()
+        .map(|aggregate| (aggregate.product_id, aggregate))
+        .collect::<HashMap<_, _>>();
+
+    let items = products
+        .into_iter()
+        .map(|product| {
+            let aggregate = aggregate_map.get(&product.id);
+            ProductListItem {
+                id: product.id,
+                shop_id: product.shop_id,
+                name: product.name,
+                subtitle: product.subtitle,
+                status: product.status,
+                archived: product.archived_at.is_some(),
+                forced_off_shelf: product.forced_off_shelf_at.is_some(),
                 cover_image_key: cover_map.get(&product.id).cloned(),
                 min_price_cents: aggregate.map(|item| item.min_price_cents).unwrap_or(0),
                 max_price_cents: aggregate.map(|item| item.max_price_cents).unwrap_or(0),
@@ -1210,6 +1392,25 @@ pub async fn get_product(
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
 
+    build_product_detail(db, product).await
+}
+
+pub async fn get_operator_product(
+    db: &DatabaseConnection,
+    raw_product_id: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let product = product::find_by_id(db, product_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    build_product_detail(db, product).await
+}
+
+async fn build_product_detail(
+    db: &DatabaseConnection,
+    product: Model,
+) -> Result<ProductDetail, ServiceError> {
     let category = category::find_by_id(db, product.category_id)
         .await?
         .ok_or_else(|| ServiceError::Internal("类目不存在".to_owned()))?;

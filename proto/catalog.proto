@@ -26,6 +26,10 @@ service CatalogService {
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
   rpc GetPublicProduct(GetPublicProductRequest) returns (GetPublicProductResponse);
+  rpc ListOperatorProducts(ListOperatorProductsRequest) returns (ListOperatorProductsResponse);
+  rpc GetOperatorProduct(GetOperatorProductRequest) returns (GetOperatorProductResponse);
+  rpc ForceOffShelfProduct(ForceOffShelfProductRequest) returns (ForceOffShelfProductResponse);
+  rpc AllowPublishProduct(AllowPublishProductRequest) returns (AllowPublishProductResponse);
   rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
   rpc ListMerchantCategories(ListMerchantCategoriesRequest) returns (ListMerchantCategoriesResponse);
   rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse);
@@ -283,6 +287,10 @@ message MerchantProductDetail {
   string created_at     = 14;
   string updated_at     = 15;
   bool   archived       = 16;
+  bool   forced_off_shelf        = 17;
+  string forced_off_shelf_reason = 18;
+  string forced_off_shelf_at     = 19;
+  string forced_off_shelf_by     = 20;
 }
 
 message MerchantProductImage {
@@ -724,4 +732,66 @@ message DeleteAttributeOptionRequest {
 
 message DeleteAttributeOptionResponse {
   BusinessStatus status = 1;
+}
+
+message ListOperatorProductsRequest {
+  string status    = 1; // 空 = 全部
+  string shop_id   = 2; // 空 = 全部
+  bool   archived  = 3; // true = 只看归档
+  int32  page      = 4;
+  int32  page_size = 5;
+}
+
+message OperatorProductListItem {
+  string id              = 1;
+  string shop_id         = 2;
+  string name            = 3;
+  string subtitle        = 4;
+  string product_status  = 5;
+  bool   archived        = 6;
+  bool   forced_off_shelf = 7;
+  string cover_image_url = 8;
+  int32  min_price_cents = 9;
+  int32  max_price_cents = 10;
+  int64  sku_count       = 11;
+  string created_at      = 12;
+  string updated_at      = 13;
+}
+
+message ListOperatorProductsResponse {
+  BusinessStatus                  status    = 1;
+  repeated OperatorProductListItem items     = 2;
+  uint64                          total     = 3;
+  uint32                          page      = 4;
+  uint32                          page_size = 5;
+}
+
+message GetOperatorProductRequest {
+  string product_id = 1;
+}
+
+message GetOperatorProductResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message ForceOffShelfProductRequest {
+  string product_id  = 1;
+  string operator_id = 2; // gateway 从 token 填
+  string reason      = 3;
+}
+
+message ForceOffShelfProductResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message AllowPublishProductRequest {
+  string product_id  = 1;
+  string operator_id = 2;
+}
+
+message AllowPublishProductResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
 }

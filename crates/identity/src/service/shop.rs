@@ -65,6 +65,13 @@ pub async fn get<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<ShopDetail
     })
 }
 
+pub async fn get_many<C: ConnectionTrait>(
+    db: &C,
+    shop_ids: &[Uuid],
+) -> Result<Vec<Model>, ServiceError> {
+    Ok(shop::find_by_ids(db, shop_ids).await?)
+}
+
 /// 商家端店铺资料：简介和 logo。
 pub async fn get_merchant_shop<C: ConnectionTrait>(
     db: &C,

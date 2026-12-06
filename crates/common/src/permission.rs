@@ -82,4 +82,8 @@ pub mod operator {
     pub const OPERATOR_ACCOUNT_MANAGE: &str = "operator.account.manage";
     pub const OPERATOR_ROLE_MANAGE: &str = "operator.role.manage";
     pub const AUDIT_VIEW: &str = "audit.view";
+
+    pub const PRODUCT_VIEW: &str = "product.view";
+    pub const PRODUCT_FORCE_OFF_SHELF: &str = "product.force_off_shelf";
+    pub const PRODUCT_ALLOW_PUBLISH: &str = "product.allow_publish";
 }

@@ -5,6 +5,7 @@ pub mod error;
 pub mod product;
 pub mod product_attribute_value;
 pub mod product_image;
+pub mod product_moderation;
 pub mod product_sku;
 pub mod shop_visibility;
 pub mod sku_spec_value;

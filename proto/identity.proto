@@ -76,6 +76,7 @@ service IdentityService {
   // 权限目录 / 角色组（管理界面用；权限码本身仍由路由常量引用）
   rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
   rpc ListOperatorRoles(ListOperatorRolesRequest) returns (ListOperatorRolesResponse);
+  rpc GetShops(GetShopsRequest) returns (GetShopsResponse);
   rpc CreateOperatorRole(CreateOperatorRoleRequest) returns (CreateOperatorRoleResponse);
   rpc UpdateOperatorRole(UpdateOperatorRoleRequest) returns (UpdateOperatorRoleResponse);
   rpc DeleteOperatorRole(DeleteOperatorRoleRequest) returns (DeleteOperatorRoleResponse);
@@ -512,6 +513,15 @@ message OperatorRoleItem {
 message ListOperatorRolesResponse {
   BusinessStatus           status = 1;
   repeated OperatorRoleItem roles  = 2;
+}
+
+message GetShopsRequest {
+  repeated string shop_ids = 1;
+}
+
+message GetShopsResponse {
+  BusinessStatus       status = 1;
+  repeated ShopSummary shops  = 2;
 }
 
 // actor_id 只能由 gateway 从 token 填充（IDOR，§9.1）

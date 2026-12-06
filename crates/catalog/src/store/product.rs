@@ -102,6 +102,101 @@ pub async fn find_by_id_and_shop<C: ConnectionTrait>(
         .await?)
 }
 
+pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
+    Ok(Products::find_by_id(id).one(db).await?)
+}
+
+pub async fn list_operator<C: ConnectionTrait>(
+    db: &C,
+    status: Option<ProductStatus>,
+    shop_id: Option<Uuid>,
+    archived: bool,
+    page: u64,
+    page_size: u64,
+) -> Result<Vec<Model>, StoreError> {
+    let mut query = Products::find();
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+    if let Some(shop_id) = shop_id {
+        query = query.filter(Column::ShopId.eq(shop_id));
+    }
+    query = if archived {
+        query.filter(Column::ArchivedAt.is_not_null())
+    } else {
+        query.filter(Column::ArchivedAt.is_null())
+    };
+
+    let offset = (page - 1) * page_size;
+    Ok(query
+        .order_by_desc(Column::UpdatedAt)
+        .order_by_desc(Column::Id)
+        .offset(offset)
+        .limit(page_size)
+        .all(db)
+        .await?)
+}
+
+pub async fn count_operator<C: ConnectionTrait>(
+    db: &C,
+    status: Option<ProductStatus>,
+    shop_id: Option<Uuid>,
+    archived: bool,
+) -> Result<u64, StoreError> {
+    let mut query = Products::find();
+    if let Some(status) = status {
+        query = query.filter(Column::Status.eq(status));
+    }
+    if let Some(shop_id) = shop_id {
+        query = query.filter(Column::ShopId.eq(shop_id));
+    }
+    query = if archived {
+        query.filter(Column::ArchivedAt.is_not_null())
+    } else {
+        query.filter(Column::ArchivedAt.is_null())
+    };
+    Ok(query.count(db).await?)
+}
+
+pub async fn force_off_shelf<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    operator_id: Uuid,
+    reason: String,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Products::update_many()
+        .col_expr(
+            Column::Status,
+            Expr::value(ProductStatus::OffShelf.to_value()),
+        )
+        .col_expr(Column::ForcedOffShelfAt, Expr::current_timestamp())
+        .col_expr(Column::ForcedOffShelfBy, Expr::value(operator_id))
+        .col_expr(Column::ForcedOffShelfReason, Expr::value(reason))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn allow_publish<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+) -> Result<Option<Model>, StoreError> {
+    let rows = Products::update_many()
+        .col_expr(
+            Column::ForcedOffShelfAt,
+            Expr::value(None::<DateTimeWithTimeZone>),
+        )
+        .col_expr(Column::ForcedOffShelfBy, Expr::value(None::<Uuid>))
+        .col_expr(Column::ForcedOffShelfReason, Expr::value(None::<String>))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
 pub async fn list<C: ConnectionTrait>(
     db: &C,
     shop_id: Uuid,

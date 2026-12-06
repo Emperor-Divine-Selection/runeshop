@@ -453,6 +453,10 @@ pub struct ProductDetailReply {
     pub description: String,
     pub status: String,
     pub archived: bool,
+    pub forced_off_shelf: bool,
+    pub forced_off_shelf_reason: String,
+    pub forced_off_shelf_at: String,
+    pub forced_off_shelf_by: String,
     pub images: Vec<ProductDetailImageReply>,
     pub skus: Vec<ProductSkuReply>,
     pub attributes: Vec<ProductAttributeReply>,
@@ -863,7 +867,7 @@ fn product_detail_response(
     Ok(Envelope::ok(to_detail_reply(product)))
 }
 
-fn to_detail_reply(product: MerchantProductDetail) -> ProductDetailReply {
+pub(crate) fn to_detail_reply(product: MerchantProductDetail) -> ProductDetailReply {
     let brand = if product.brand_id.is_empty() {
         None
     } else {
@@ -886,6 +890,10 @@ fn to_detail_reply(product: MerchantProductDetail) -> ProductDetailReply {
         description: product.description,
         status: product.product_status,
         archived: product.archived,
+        forced_off_shelf: product.forced_off_shelf,
+        forced_off_shelf_reason: product.forced_off_shelf_reason,
+        forced_off_shelf_at: product.forced_off_shelf_at,
+        forced_off_shelf_by: product.forced_off_shelf_by,
         images: product
             .images
             .into_iter()

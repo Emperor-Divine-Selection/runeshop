@@ -9,6 +9,16 @@ use media::MediaStore;
 
 pub fn to_product_detail(media: &MediaStore, detail: ProductDetail) -> MerchantProductDetail {
     let product = detail.product;
+    let forced_off_shelf = product.forced_off_shelf_at.is_some();
+    let forced_off_shelf_at = product
+        .forced_off_shelf_at
+        .map(|value| value.to_rfc3339())
+        .unwrap_or_default();
+    let forced_off_shelf_by = product
+        .forced_off_shelf_by
+        .map(|value| value.to_string())
+        .unwrap_or_default();
+    let forced_off_shelf_reason = product.forced_off_shelf_reason.clone().unwrap_or_default();
 
     MerchantProductDetail {
         id: product.id.to_string(),
@@ -68,6 +78,10 @@ pub fn to_product_detail(media: &MediaStore, detail: ProductDetail) -> MerchantP
             .collect(),
         created_at: product.created_at.to_rfc3339(),
         updated_at: product.updated_at.to_rfc3339(),
+        forced_off_shelf,
+        forced_off_shelf_reason,
+        forced_off_shelf_at,
+        forced_off_shelf_by,
     }
 }
 

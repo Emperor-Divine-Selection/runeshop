@@ -1,3 +1,7 @@
+use crate::model::prelude::Shops;
+use crate::model::sea_orm_active_enums::ShopStatus;
+use crate::model::shops::{ActiveModel, Column, Model};
+use crate::store::error::StoreError;
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::{Expr, ExprTrait, Func};
 use sea_orm::{
@@ -5,11 +9,6 @@ use sea_orm::{
     QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
-
-use crate::model::prelude::Shops;
-use crate::model::sea_orm_active_enums::ShopStatus;
-use crate::model::shops::{ActiveModel, Column, Model};
-use crate::store::error::StoreError;
 
 #[derive(Debug)]
 pub struct NewShop {
@@ -29,6 +28,20 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewShop) -> Result<Model, 
 
 pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
     Ok(Shops::find_by_id(id).one(db).await?)
+}
+
+pub async fn find_by_ids<C: ConnectionTrait>(
+    db: &C,
+    ids: &[Uuid],
+) -> Result<Vec<Model>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(Shops::find()
+        .filter(Column::Id.is_in(ids.iter().copied()))
+        .all(db)
+        .await?)
 }
 
 /// 店名唯一索引是 `lower(name)`，所以查重也必须大小写不敏感。

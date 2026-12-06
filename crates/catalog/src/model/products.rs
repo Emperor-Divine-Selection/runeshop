@@ -19,6 +19,9 @@ pub struct Model {
     pub description: Option<String>,
     pub status: ProductStatus,
     pub archived_at: Option<DateTimeWithTimeZone>,
+    pub forced_off_shelf_at: Option<DateTimeWithTimeZone>,
+    pub forced_off_shelf_by: Option<Uuid>,
+    pub forced_off_shelf_reason: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

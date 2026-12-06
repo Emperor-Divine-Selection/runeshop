@@ -1,7 +1,8 @@
 use tonic::{Request, Response, Status};
 
 use super::{
-    AddProductSkuRequest, AddProductSkuResponse, ArchiveProductRequest, ArchiveProductResponse,
+    AddProductSkuRequest, AddProductSkuResponse, AllowPublishProductRequest,
+    AllowPublishProductResponse, ArchiveProductRequest, ArchiveProductResponse,
     CreateAttributeOptionRequest, CreateAttributeOptionResponse, CreateAttributeRequest,
     CreateAttributeResponse, CreateBrandRequest, CreateBrandResponse, CreateCategoryRequest,
     CreateCategoryResponse, CreateProductRequest, CreateProductResponse, CreateSpecGroupRequest,
@@ -10,11 +11,13 @@ use super::{
     DeleteAttributeResponse, DeleteBrandRequest, DeleteBrandResponse, DeleteCategoryRequest,
     DeleteCategoryResponse, DeleteProductSkuRequest, DeleteProductSkuResponse,
     DeleteSpecGroupRequest, DeleteSpecGroupResponse, DeleteSpecValueRequest,
-    DeleteSpecValueResponse, GetMerchantProductRequest, GetMerchantProductResponse,
-    GetPublicProductRequest, GetPublicProductResponse, ListAttributesRequest,
-    ListAttributesResponse, ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest,
-    ListCategoriesResponse, ListMerchantCategoriesRequest, ListMerchantCategoriesResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
+    DeleteSpecValueResponse, ForceOffShelfProductRequest, ForceOffShelfProductResponse,
+    GetMerchantProductRequest, GetMerchantProductResponse, GetOperatorProductRequest,
+    GetOperatorProductResponse, GetPublicProductRequest, GetPublicProductResponse,
+    ListAttributesRequest, ListAttributesResponse, ListBrandsRequest, ListBrandsResponse,
+    ListCategoriesRequest, ListCategoriesResponse, ListMerchantCategoriesRequest,
+    ListMerchantCategoriesResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
+    ListOperatorProductsRequest, ListOperatorProductsResponse, ListPublicProductsRequest,
     ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
     MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
     PublishProductResponse, ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
@@ -130,6 +133,34 @@ impl CatalogService for CatalogState {
         request: Request<GetPublicProductRequest>,
     ) -> Result<Response<GetPublicProductResponse>, Status> {
         super::product::get_public_product(self, request).await
+    }
+
+    async fn list_operator_products(
+        &self,
+        request: Request<ListOperatorProductsRequest>,
+    ) -> Result<Response<ListOperatorProductsResponse>, Status> {
+        super::product::list_operator_products(self, request).await
+    }
+
+    async fn get_operator_product(
+        &self,
+        request: Request<GetOperatorProductRequest>,
+    ) -> Result<Response<GetOperatorProductResponse>, Status> {
+        super::product::get_operator_product(self, request).await
+    }
+
+    async fn force_off_shelf_product(
+        &self,
+        request: Request<ForceOffShelfProductRequest>,
+    ) -> Result<Response<ForceOffShelfProductResponse>, Status> {
+        super::product::force_off_shelf_product(self, request).await
+    }
+
+    async fn allow_publish_product(
+        &self,
+        request: Request<AllowPublishProductRequest>,
+    ) -> Result<Response<AllowPublishProductResponse>, Status> {
+        super::product::allow_publish_product(self, request).await
     }
 
     async fn publish_product(
