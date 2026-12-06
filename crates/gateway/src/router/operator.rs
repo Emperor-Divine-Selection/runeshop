@@ -325,6 +325,22 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 permission::operator::ATTRIBUTE_OPTION_DELETE,
             )),
         )
+        .route(
+            "/operator/permissions",
+            guarded(
+                get(operator::list_permissions),
+                &state,
+                permission::operator::OPERATOR_ROLE_MANAGE,
+            ),
+        )
+        .route(
+            "/operator/roles",
+            guarded(
+                get(operator::list_roles),
+                &state,
+                permission::operator::OPERATOR_ROLE_MANAGE,
+            ),
+        )
 }
 
 /// 运营端受保护路由：认证 + 权限两层。

@@ -6,6 +6,8 @@ pub mod error;
 pub mod merchant;
 pub mod normalize;
 pub mod operator;
+pub mod permission;
+pub mod role;
 pub mod shop;
 pub mod validate;
 

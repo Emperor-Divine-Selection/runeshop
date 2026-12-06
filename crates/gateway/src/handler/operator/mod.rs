@@ -7,6 +7,7 @@ mod category;
 mod merchant;
 mod password;
 mod profile;
+mod role;
 mod shop;
 mod spec;
 
@@ -19,6 +20,7 @@ pub use category::*;
 pub use merchant::*;
 pub use password::*;
 pub use profile::*;
+pub use role::*;
 pub use shop::*;
 pub use spec::*;
 

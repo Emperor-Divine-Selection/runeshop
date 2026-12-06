@@ -12,6 +12,8 @@ mod application;
 mod customer;
 mod merchant;
 mod operator;
+mod permission;
+mod role;
 mod session;
 mod shop;
 
@@ -101,6 +103,20 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<GetOperatorRequest>,
     ) -> Result<Response<GetOperatorResponse>, Status> {
         operator::get_operator(self, request).await
+    }
+
+    async fn list_permissions(
+        &self,
+        request: Request<ListPermissionsRequest>,
+    ) -> Result<Response<ListPermissionsResponse>, Status> {
+        permission::list_permissions(self, request).await
+    }
+
+    async fn list_operator_roles(
+        &self,
+        request: Request<ListOperatorRolesRequest>,
+    ) -> Result<Response<ListOperatorRolesResponse>, Status> {
+        role::list_operator_roles(self, request).await
     }
 
     async fn update_customer_profile(

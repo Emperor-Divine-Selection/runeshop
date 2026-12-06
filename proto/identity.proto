@@ -49,6 +49,12 @@ enum MerchantStatus {
   MERCHANT_STATUS_FROZEN      = 2;
 }
 
+enum PermissionScope {
+  PERMISSION_SCOPE_UNSPECIFIED = 0;
+  PERMISSION_SCOPE_MERCHANT    = 1;
+  PERMISSION_SCOPE_OPERATOR    = 2;
+}
+
 service IdentityService {
   // 顾客专用 —— 商户走入驻审核（§11.4），运营由引导超管创建
   rpc RegisterCustomer(RegisterCustomerRequest) returns (RegisterCustomerResponse);
@@ -66,6 +72,10 @@ service IdentityService {
   rpc GetCustomer(GetCustomerRequest) returns (GetCustomerResponse);
   rpc GetMerchant(GetMerchantRequest) returns (GetMerchantResponse);
   rpc GetOperator(GetOperatorRequest) returns (GetOperatorResponse);
+
+  // 权限目录 / 角色组（管理界面用；权限码本身仍由路由常量引用）
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
+  rpc ListOperatorRoles(ListOperatorRolesRequest) returns (ListOperatorRolesResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -440,6 +450,40 @@ message UnfreezeShopRequest {
 message SetShopStatusResponse {
   BusinessStatus status      = 1;
   string         shop_status = 2; // active / frozen
+}
+
+message ListPermissionsRequest {
+  PermissionScope scope = 1;
+}
+
+message PermissionItem {
+  string code       = 1;
+  string label      = 2;
+  string group_name = 3;
+  int32  sort_order = 4;
+  bool   assignable = 5;
+}
+
+message ListPermissionsResponse {
+  BusinessStatus         status      = 1;
+  repeated PermissionItem permissions = 2;
+}
+
+message ListOperatorRolesRequest {}
+
+message OperatorRoleItem {
+  string          id           = 1;
+  string          code         = 2;
+  string          name         = 3;
+  bool            is_protected = 4;
+  repeated string permissions  = 5;
+  string          created_at   = 6;
+  string          updated_at   = 7;
+}
+
+message ListOperatorRolesResponse {
+  BusinessStatus           status = 1;
+  repeated OperatorRoleItem roles  = 2;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）
