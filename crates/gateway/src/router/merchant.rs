@@ -29,7 +29,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             .merge(guarded(
                 post(merchant::create_product),
                 &state,
-                PRODUCT_MANAGE,
+                permission::merchant::PRODUCT_CREATE,
             )),
         )
         .route(
@@ -42,7 +42,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             .merge(guarded(
                 patch(merchant::update_product),
                 &state,
-                PRODUCT_MANAGE,
+                permission::merchant::PRODUCT_EDIT,
             )),
         )
         .route(
