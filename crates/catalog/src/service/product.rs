@@ -17,6 +17,7 @@ use crate::store::product_image::{self, NewProductImage};
 use crate::store::product_sku::{self, NewProductSku};
 use crate::store::sku_spec_value::{self, NewSkuSpecValue};
 use crate::store::{attribute, brand, category, spec_group, spec_value};
+use media::MediaStore;
 
 const MAX_NAME_CHARS: usize = 255;
 const MAX_SUBTITLE_CHARS: usize = 255;
@@ -290,6 +291,47 @@ pub async fn replace_attributes(
     product_attribute_value::create_many(&txn, rows).await?;
 
     txn.commit().await?;
+
+    get_product(db, shop_id, &product_id.to_string()).await
+}
+
+pub async fn replace_images(
+    db: &DatabaseConnection,
+    media: &MediaStore,
+    shop_id: Uuid,
+    raw_product_id: &str,
+    images: Vec<CreateProductImageInput>,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let new_images = build_images(shop_id, product.id, images)?;
+    let new_keys = new_images
+        .iter()
+        .map(|image| image.image_key.clone())
+        .collect::<HashSet<_>>();
+    let old_images = product_image::find_by_product(&txn, product.id).await?;
+
+    product_image::delete_by_product(&txn, product.id).await?;
+    product_image::create_many(&txn, new_images).await?;
+    txn.commit().await?;
+
+    for image in old_images {
+        if new_keys.contains(&image.image_key) {
+            continue;
+        }
+        if let Err(err) = media.delete(&image.image_key).await {
+            tracing::warn!(
+                image_key = %image.image_key,
+                error = %err,
+                "删除旧商品图片失败，留下孤儿对象"
+            );
+        }
+    }
 
     get_product(db, shop_id, &product_id.to_string()).await
 }

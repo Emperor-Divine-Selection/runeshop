@@ -15,6 +15,7 @@ service CatalogService {
   rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
   rpc UpdateMerchantProduct(UpdateMerchantProductRequest) returns (UpdateMerchantProductResponse);
   rpc ReplaceProductAttributes(ReplaceProductAttributesRequest) returns (ReplaceProductAttributesResponse);
+  rpc ReplaceProductImages(ReplaceProductImagesRequest) returns (ReplaceProductImagesResponse);
   rpc ListMerchantProducts(ListMerchantProductsRequest) returns (ListMerchantProductsResponse);
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
@@ -114,6 +115,16 @@ message ReplaceProductAttributesRequest {
 }
 
 message ReplaceProductAttributesResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message ReplaceProductImagesRequest {
+  string product_id = 1;
+  repeated CreateProductImage images = 2;
+}
+
+message ReplaceProductImagesResponse {
   BusinessStatus        status  = 1;
   MerchantProductDetail product = 2;
 }

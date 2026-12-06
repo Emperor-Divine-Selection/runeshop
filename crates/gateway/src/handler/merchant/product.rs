@@ -11,7 +11,7 @@ use crate::{
         CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductSku,
         GetMerchantProductRequest, ListMerchantProductsRequest, MerchantProductDetail,
         OffShelfProductRequest, PublishProductRequest, ReplaceProductAttributesRequest,
-        UpdateMerchantProductRequest, UploadProductImageRequest,
+        ReplaceProductImagesRequest, UpdateMerchantProductRequest, UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -648,6 +648,46 @@ pub async fn replace_product_attributes(
         .catalog
         .clone()
         .replace_product_attributes(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+#[derive(Deserialize)]
+pub struct ReplaceImagesBody {
+    #[serde(default)]
+    pub images: Vec<CreateProductImageBody>,
+}
+
+pub async fn replace_product_images(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+    ApiJson(body): ApiJson<ReplaceImagesBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let images = body
+        .images
+        .into_iter()
+        .map(|image| CreateProductImage {
+            image_key: image.image_key,
+            sort_order: image.sort_order,
+            is_cover: image.is_cover,
+        })
+        .collect();
+
+    let mut request = tonic::Request::new(ReplaceProductImagesRequest { product_id, images });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .replace_product_images(request)
         .await?
         .into_inner();
 

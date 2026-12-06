@@ -16,14 +16,15 @@ use super::{
     ListPublicProductsRequest, ListPublicProductsResponse, ListSpecGroupsRequest,
     ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest,
     OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, SetBrandStatusRequest,
-    SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
-    UpdateAttributeOptionRequest, UpdateAttributeOptionResponse, UpdateAttributeRequest,
-    UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest,
-    UpdateCategoryResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
-    UpdateSpecGroupRequest, UpdateSpecGroupResponse, UpdateSpecValueRequest,
-    UpdateSpecValueResponse, UploadBrandLogoRequest, UploadBrandLogoResponse,
-    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
+    ReplaceProductImagesResponse, SetBrandStatusRequest, SetBrandStatusResponse,
+    SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateAttributeOptionRequest,
+    UpdateAttributeOptionResponse, UpdateAttributeRequest, UpdateAttributeResponse,
+    UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
+    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UpdateSpecGroupRequest,
+    UpdateSpecGroupResponse, UpdateSpecValueRequest, UpdateSpecValueResponse,
+    UploadBrandLogoRequest, UploadBrandLogoResponse, UploadProductImageRequest,
+    UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -49,6 +50,13 @@ impl CatalogService for CatalogState {
         request: Request<ReplaceProductAttributesRequest>,
     ) -> Result<Response<ReplaceProductAttributesResponse>, Status> {
         super::product::replace_product_attributes(self, request).await
+    }
+
+    async fn replace_product_images(
+        &self,
+        request: Request<ReplaceProductImagesRequest>,
+    ) -> Result<Response<ReplaceProductImagesResponse>, Status> {
+        super::product::replace_product_images(self, request).await
     }
 
     async fn list_merchant_products(

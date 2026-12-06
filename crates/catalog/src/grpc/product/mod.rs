@@ -14,9 +14,9 @@ use super::{
     CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
     ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
     OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
-    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UploadProductImageRequest,
-    UploadProductImageResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
+    ReplaceProductImagesResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
+    UploadProductImageRequest, UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
@@ -150,6 +150,42 @@ pub(super) async fn replace_product_attributes(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ReplaceProductAttributesResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn replace_product_images(
+    state: &CatalogState,
+    request: Request<ReplaceProductImagesRequest>,
+) -> Result<Response<ReplaceProductImagesResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "替换商品图集");
+
+    let images = input.images.into_iter().map(to_image_input).collect();
+    let result = product::replace_images(
+        &state.db,
+        state.media.as_ref(),
+        shop_id,
+        &input.product_id,
+        images,
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(ReplaceProductImagesResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ReplaceProductImagesResponse {
                 status: Some(status),
                 ..Default::default()
             })),
