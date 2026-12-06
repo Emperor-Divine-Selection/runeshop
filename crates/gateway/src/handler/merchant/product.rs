@@ -8,10 +8,11 @@ use tonic::metadata::MetadataValue;
 
 use crate::{
     grpc::catalog::{
-        CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductSku,
-        GetMerchantProductRequest, ListMerchantProductsRequest, MerchantProductDetail,
-        OffShelfProductRequest, PublishProductRequest, ReplaceProductAttributesRequest,
-        ReplaceProductImagesRequest, UpdateMerchantProductRequest, UploadProductImageRequest,
+        AddProductSkuRequest, CreateProductAttribute, CreateProductImage, CreateProductRequest,
+        CreateProductSku, GetMerchantProductRequest, ListMerchantProductsRequest,
+        MerchantProductDetail, OffShelfProductRequest, PublishProductRequest,
+        ReplaceProductAttributesRequest, ReplaceProductImagesRequest, UpdateMerchantProductRequest,
+        UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -688,6 +689,47 @@ pub async fn replace_product_images(
         .catalog
         .clone()
         .replace_product_images(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+#[derive(Deserialize)]
+pub struct AddSkuBody {
+    #[serde(default)]
+    pub sku_code: Option<String>,
+    #[serde(default)]
+    pub spec_value_ids: Vec<String>,
+    pub price_cents: i32,
+    #[serde(default)]
+    pub original_price_cents: Option<i32>,
+}
+
+pub async fn add_product_sku(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(product_id): Path<String>,
+    ApiJson(body): ApiJson<AddSkuBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(AddProductSkuRequest {
+        product_id,
+        sku_code: body.sku_code.unwrap_or_default(),
+        spec_value_ids: body.spec_value_ids,
+        price_cents: body.price_cents,
+        original_price_cents: body.original_price_cents,
+    });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .add_product_sku(request)
         .await?
         .into_inner();
 

@@ -69,6 +69,18 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 )),
         )
         .route(
+            "/merchant/products/{id}/skus",
+            post(merchant::add_product_sku)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
             "/merchant/products/{id}/publish",
             post(merchant::publish_product)
                 .route_layer(middleware::from_fn_with_state(

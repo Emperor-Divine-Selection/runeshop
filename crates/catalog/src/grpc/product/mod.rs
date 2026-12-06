@@ -10,13 +10,14 @@ use super::common::{
     to_transport_status,
 };
 use super::{
-    CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductResponse,
-    CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
-    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
-    ReplaceProductImagesResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
-    UploadProductImageRequest, UploadProductImageResponse,
+    AddProductSkuRequest, AddProductSkuResponse, CreateProductAttribute, CreateProductImage,
+    CreateProductRequest, CreateProductResponse, CreateProductSku, GetMerchantProductRequest,
+    GetMerchantProductResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
+    MerchantProductListItem, OffShelfProductRequest, OffShelfProductResponse,
+    PublishProductRequest, PublishProductResponse, ReplaceProductAttributesRequest,
+    ReplaceProductAttributesResponse, ReplaceProductImagesRequest, ReplaceProductImagesResponse,
+    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UploadProductImageRequest,
+    UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
@@ -186,6 +187,45 @@ pub(super) async fn replace_product_images(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(ReplaceProductImagesResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn add_product_sku(
+    state: &CatalogState,
+    request: Request<AddProductSkuRequest>,
+) -> Result<Response<AddProductSkuResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "新增 SKU");
+
+    let result = product::add_sku(
+        &state.db,
+        shop_id,
+        &input.product_id,
+        CreateProductSkuInput {
+            sku_code: non_empty(input.sku_code),
+            spec_value_ids: input.spec_value_ids,
+            price_cents: input.price_cents,
+            original_price_cents: input.original_price_cents,
+        },
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(AddProductSkuResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(AddProductSkuResponse {
                 status: Some(status),
                 ..Default::default()
             })),

@@ -16,6 +16,7 @@ service CatalogService {
   rpc UpdateMerchantProduct(UpdateMerchantProductRequest) returns (UpdateMerchantProductResponse);
   rpc ReplaceProductAttributes(ReplaceProductAttributesRequest) returns (ReplaceProductAttributesResponse);
   rpc ReplaceProductImages(ReplaceProductImagesRequest) returns (ReplaceProductImagesResponse);
+  rpc AddProductSku(AddProductSkuRequest) returns (AddProductSkuResponse);
   rpc ListMerchantProducts(ListMerchantProductsRequest) returns (ListMerchantProductsResponse);
   rpc GetMerchantProduct(GetMerchantProductRequest) returns (GetMerchantProductResponse);
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
@@ -125,6 +126,19 @@ message ReplaceProductImagesRequest {
 }
 
 message ReplaceProductImagesResponse {
+  BusinessStatus        status  = 1;
+  MerchantProductDetail product = 2;
+}
+
+message AddProductSkuRequest {
+  string          product_id            = 1;
+  string          sku_code              = 2; // 可空
+  repeated string spec_value_ids        = 3;
+  int32           price_cents           = 4;
+  optional int32  original_price_cents  = 5;
+}
+
+message AddProductSkuResponse {
   BusinessStatus        status  = 1;
   MerchantProductDetail product = 2;
 }

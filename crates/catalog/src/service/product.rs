@@ -295,6 +295,105 @@ pub async fn replace_attributes(
     get_product(db, shop_id, &product_id.to_string()).await
 }
 
+pub async fn add_sku(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_product_id: &str,
+    input: CreateProductSkuInput,
+) -> Result<ProductDetail, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let txn = db.begin().await?;
+
+    let product = product::find_by_id_and_shop(&txn, product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let mut parsed = parse_sku_inputs(vec![input])?;
+    let parsed = parsed
+        .pop()
+        .ok_or_else(|| ServiceError::Internal("SKU 解析结果为空".to_owned()))?;
+
+    let values = spec_value::find_by_ids(&txn, &parsed.spec_value_ids).await?;
+    let value_map = values
+        .into_iter()
+        .map(|value| (value.id, value))
+        .collect::<HashMap<_, _>>();
+
+    let mut groups = HashSet::new();
+    let mut sku_specs = Vec::with_capacity(parsed.spec_value_ids.len());
+    for value_id in &parsed.spec_value_ids {
+        let value = value_map
+            .get(value_id)
+            .ok_or_else(|| ServiceError::InvalidParams("规格值不存在".to_owned()))?;
+        if !groups.insert(value.group_id) {
+            return Err(ServiceError::InvalidParams(
+                "一个规格组只能选一个值".to_owned(),
+            ));
+        }
+        sku_specs.push((value.group_id, value.id));
+    }
+
+    let signature = make_signature(&parsed.spec_value_ids);
+    let existing = product_sku::find_by_product(&txn, product.id, None).await?;
+
+    if existing.iter().any(|sku| sku.spec_signature == signature) {
+        return Err(ServiceError::InvalidParams("规格组合重复".to_owned()));
+    }
+    if let Some(code) = &parsed.sku_code {
+        if existing
+            .iter()
+            .any(|sku| sku.sku_code.as_deref() == Some(code))
+        {
+            return Err(ServiceError::InvalidParams("SKU 编码重复".to_owned()));
+        }
+    }
+
+    if !existing.is_empty() {
+        let sku_ids = existing.iter().map(|sku| sku.id).collect::<Vec<_>>();
+        let links = sku_spec_value::find_by_sku_ids(&txn, &sku_ids).await?;
+        let first_groups = links
+            .iter()
+            .filter(|link| link.sku_id == existing[0].id)
+            .map(|link| link.spec_group_id)
+            .collect::<HashSet<_>>();
+
+        if groups != first_groups {
+            return Err(ServiceError::InvalidParams(
+                "所有 SKU 必须使用相同的规格组".to_owned(),
+            ));
+        }
+    }
+
+    let sku_id = Uuid::now_v7();
+    product_sku::create_many(
+        &txn,
+        vec![NewProductSku {
+            id: sku_id,
+            product_id: product.id,
+            sku_code: parsed.sku_code,
+            spec_signature: signature,
+            price_cents: parsed.price_cents,
+            original_price_cents: parsed.original_price_cents,
+            status: SkuStatus::OnSale,
+        }],
+    )
+    .await?;
+
+    let spec_rows = sku_specs
+        .into_iter()
+        .map(|(group_id, value_id)| NewSkuSpecValue {
+            sku_id,
+            spec_group_id: group_id,
+            spec_value_id: value_id,
+        })
+        .collect();
+    sku_spec_value::create_many(&txn, spec_rows).await?;
+
+    txn.commit().await?;
+
+    get_product(db, shop_id, &product_id.to_string()).await
+}
+
 pub async fn replace_images(
     db: &DatabaseConnection,
     media: &MediaStore,
