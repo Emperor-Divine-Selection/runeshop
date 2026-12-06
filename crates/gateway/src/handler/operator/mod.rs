@@ -1,3 +1,4 @@
+mod account;
 mod application;
 mod attribute;
 mod auth;
@@ -11,6 +12,7 @@ mod role;
 mod shop;
 mod spec;
 
+pub use account::*;
 pub use application::*;
 pub use attribute::*;
 pub use auth::*;

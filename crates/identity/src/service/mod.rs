@@ -7,6 +7,7 @@ pub mod merchant;
 pub mod merchant_role;
 pub mod normalize;
 pub mod operator;
+pub mod operator_account;
 pub mod permission;
 pub mod role;
 pub mod shop;

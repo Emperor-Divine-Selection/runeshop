@@ -52,6 +52,20 @@ pub async fn list_all<C: ConnectionTrait>(db: &C) -> Result<Vec<Model>, StoreErr
         .await?)
 }
 
+pub async fn find_by_ids<C: ConnectionTrait>(
+    db: &C,
+    ids: &[Uuid],
+) -> Result<Vec<Model>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(OperatorRoles::find()
+        .filter(Column::Id.is_in(ids.iter().copied()))
+        .all(db)
+        .await?)
+}
+
 pub async fn update_name<C: ConnectionTrait>(
     db: &C,
     id: Uuid,

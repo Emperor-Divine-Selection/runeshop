@@ -2,6 +2,7 @@ use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
 };
 use uuid::Uuid;
 
@@ -16,6 +17,7 @@ pub struct NewOperator {
     pub username: String,
     pub password_hash: String,
     pub email: String,
+    pub must_change_password: bool,
 }
 
 pub async fn create<C: ConnectionTrait>(db: &C, data: NewOperator) -> Result<Model, StoreError> {
@@ -25,6 +27,7 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewOperator) -> Result<Mod
         username: Set(data.username),
         password_hash: Set(Some(data.password_hash)),
         email: Set(data.email),
+        must_change_password: Set(data.must_change_password),
         ..Default::default()
     }
     .insert(db)
@@ -45,6 +48,16 @@ pub async fn find_by_username<C: ConnectionTrait>(
         .await?)
 }
 
+pub async fn find_by_email<C: ConnectionTrait>(
+    db: &C,
+    email: &str,
+) -> Result<Option<Model>, StoreError> {
+    Ok(Operators::find()
+        .filter(Column::Email.eq(email))
+        .one(db)
+        .await?)
+}
+
 /// 引导超管用：只要有一行就说明已经初始化过。
 pub async fn find_any<C: ConnectionTrait>(db: &C) -> Result<Option<Model>, StoreError> {
     Ok(Operators::find().one(db).await?)
@@ -55,6 +68,25 @@ pub async fn count_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<
         .filter(Column::RoleId.eq(role_id))
         .count(db)
         .await?)
+}
+
+pub async fn list_page<C: ConnectionTrait>(
+    db: &C,
+    page: u64,
+    page_size: u64,
+) -> Result<(Vec<Model>, u64), StoreError> {
+    let query = Operators::find()
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id);
+
+    let total = query.clone().count(db).await?;
+    let items = query
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all(db)
+        .await?;
+
+    Ok((items, total))
 }
 
 pub async fn update_nickname<C: ConnectionTrait>(

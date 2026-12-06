@@ -347,6 +347,19 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/operator/operators",
+            guarded(
+                get(operator::list_accounts),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            )
+            .merge(guarded(
+                post(operator::create_account),
+                &state,
+                permission::operator::OPERATOR_ACCOUNT_MANAGE,
+            )),
+        )
+        .route(
             "/operator/roles/{id}",
             guarded(
                 patch(operator::update_role),

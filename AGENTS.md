@@ -620,6 +620,20 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
+### 运营端账号（列表 + 直接创建，2026-12-06 补）
+
+权限：operator + `operator.account.manage`（目前只有 super_admin 的 `*`）。
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /operator/operators?page=&page_size=` | operator + `operator.account.manage` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta` | `1002` / `1005` |
+| `POST /operator/operators` | operator + `operator.account.manage` | `{username,email,password,role_id}` → 运营账号 | `1003` 参数 / `1004` 用户名或邮箱占用 / `1005` |
+
+- 直接建号，不走邮件；`must_change_password = true`
+- 只能绑定非受保护角色组：`super_admin` 不能通过建号分配
+- 列表含 `super_admin` / `reviewer` / 自建角色组
+- 建号 + 审计同一事务：`operator.account.created`
+
 ### 运营端角色组（2026-12-06 补）
 
 权限：operator + `operator.role.manage`（目前只有 super_admin 的 `*`；reviewer 会 `1005`）。
@@ -1493,7 +1507,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       店主不可操作；别的店 1006；停用 / 重置密码踢旧 session；全部写审计
       验收：换组权限立即变；停用后旧 Cookie 1002、登录 1002；重置后旧密码 1001、
             新临时密码登录 1008、改密后恢复
-- [ ] **5.8 商户员工 / 权限** ← 当前：运营账号直接创建（超管侧）
+- [x] **5.8.8 运营账号列表 + 直接创建** ✅ 2026-12-06
+      `GET /operator/operators` + `POST /operator/operators`
+      只能绑非受保护角色组；写 `must_change_password = true`
+      验收：建 auditor1 登录后 1008；super_admin 组 1003；重名 1004；弱密码 1003
+- [ ] **5.8 商户员工 / 权限** ← 当前：运营账号换组 / 停用 / 重置密码
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

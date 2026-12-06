@@ -199,6 +199,7 @@ pub async fn bootstrap_super_admin<C: ConnectionTrait>(db: &C) -> Result<(), Ser
             username,
             password_hash,
             email,
+            must_change_password: false,
         },
     )
     .await?;

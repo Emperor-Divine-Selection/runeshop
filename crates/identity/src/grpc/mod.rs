@@ -12,6 +12,7 @@ mod application;
 mod customer;
 mod merchant;
 mod operator;
+mod operator_account;
 mod permission;
 mod role;
 mod session;
@@ -188,6 +189,20 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<ResetMerchantStaffPasswordRequest>,
     ) -> Result<Response<ResetMerchantStaffPasswordResponse>, Status> {
         staff::reset_merchant_staff_password(self, request).await
+    }
+
+    async fn list_operator_accounts(
+        &self,
+        request: Request<ListOperatorAccountsRequest>,
+    ) -> Result<Response<ListOperatorAccountsResponse>, Status> {
+        operator_account::list_operator_accounts(self, request).await
+    }
+
+    async fn create_operator_account(
+        &self,
+        request: Request<CreateOperatorAccountRequest>,
+    ) -> Result<Response<CreateOperatorAccountResponse>, Status> {
+        operator_account::create_operator_account(self, request).await
     }
 
     async fn create_operator_role(
