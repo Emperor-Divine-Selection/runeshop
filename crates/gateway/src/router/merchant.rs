@@ -88,51 +88,35 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/products/{id}/archive",
-            post(merchant::archive_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::archive_product),
+                &state,
+                permission::merchant::PRODUCT_ARCHIVE,
+            ),
         )
         .route(
             "/merchant/products/{id}/restore",
-            post(merchant::restore_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::restore_product),
+                &state,
+                permission::merchant::PRODUCT_RESTORE,
+            ),
         )
         .route(
             "/merchant/products/{id}/publish",
-            post(merchant::publish_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::publish_product),
+                &state,
+                permission::merchant::PRODUCT_PUBLISH,
+            ),
         )
         .route(
             "/merchant/products/{id}/off-shelf",
-            post(merchant::off_shelf_product)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::off_shelf_product),
+                &state,
+                permission::merchant::PRODUCT_OFF_SHELF,
+            ),
         )
         .route(
             "/merchant/products/images",
