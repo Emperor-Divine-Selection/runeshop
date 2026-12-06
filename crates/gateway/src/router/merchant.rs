@@ -81,6 +81,54 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
                 )),
         )
         .route(
+            "/merchant/categories",
+            get(merchant::list_categories)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/categories/{id}/attributes",
+            get(merchant::list_attributes)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/brands",
+            get(merchant::list_brands)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
+            "/merchant/spec-groups",
+            get(merchant::list_spec_groups)
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), PRODUCT_MANAGE),
+                    require_permission,
+                ))
+                .route_layer(middleware::from_fn_with_state(
+                    (state.clone(), Role::Merchant),
+                    auth_middleware,
+                )),
+        )
+        .route(
             "/merchant/auth/avatar",
             post(merchant::upload_avatar)
                 .delete(merchant::delete_avatar)

@@ -18,6 +18,7 @@ service CatalogService {
   rpc ListPublicProducts(ListPublicProductsRequest) returns (ListPublicProductsResponse);
   rpc GetPublicProduct(GetPublicProductRequest) returns (GetPublicProductResponse);
   rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
+  rpc ListMerchantCategories(ListMerchantCategoriesRequest) returns (ListMerchantCategoriesResponse);
   rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse);
   rpc UpdateCategory(UpdateCategoryRequest) returns (UpdateCategoryResponse);
   rpc MoveCategory(MoveCategoryRequest) returns (MoveCategoryResponse);
@@ -296,6 +297,21 @@ message CategoryItem {
 message ListCategoriesResponse {
   BusinessStatus status = 1;
   repeated CategoryItem categories = 2;
+}
+
+message MerchantCategoryNode {
+  string id         = 1;
+  string name       = 2;
+  int32  sort_order = 3;
+  bool   is_leaf    = 4;
+  repeated MerchantCategoryNode children = 5;
+}
+
+message ListMerchantCategoriesRequest {}
+
+message ListMerchantCategoriesResponse {
+  BusinessStatus status = 1;
+  repeated MerchantCategoryNode categories = 2;
 }
 
 message CreateCategoryRequest {

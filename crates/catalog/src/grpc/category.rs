@@ -3,14 +3,15 @@ use tonic::{Request, Response, Status};
 use super::common::{non_empty, ok_status, to_business_status, to_transport_status};
 use super::{
     CategoryItem, CreateCategoryRequest, CreateCategoryResponse, DeleteCategoryRequest,
-    DeleteCategoryResponse, ListCategoriesRequest, ListCategoriesResponse, MoveCategoryRequest,
-    MoveCategoryResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
+    DeleteCategoryResponse, ListCategoriesRequest, ListCategoriesResponse,
+    ListMerchantCategoriesRequest, ListMerchantCategoriesResponse, MerchantCategoryNode,
+    MoveCategoryRequest, MoveCategoryResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
     UpdateCategoryRequest, UpdateCategoryResponse,
 };
 use crate::model::sea_orm_active_enums::CategoryStatus;
 use crate::service::category::{
-    self as category_service, CategoryItem as CategoryItemData, CreateCategoryInput,
-    UpdateCategoryInput,
+    self as category_service, CategoryItem as CategoryItemData, CategoryNode as CategoryNodeData,
+    CreateCategoryInput, UpdateCategoryInput,
 };
 use crate::state::CatalogState;
 
@@ -160,6 +161,41 @@ pub(super) async fn delete_category(
             })),
             None => Err(to_transport_status(err)),
         },
+    }
+}
+
+pub(super) async fn list_merchant_categories(
+    state: &CatalogState,
+    _request: Request<ListMerchantCategoriesRequest>,
+) -> Result<Response<ListMerchantCategoriesResponse>, Status> {
+    let result = category_service::merchant_tree(&state.db).await;
+
+    match result {
+        Ok(nodes) => Ok(Response::new(ListMerchantCategoriesResponse {
+            status: Some(ok_status()),
+            categories: nodes.into_iter().map(to_merchant_category_node).collect(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListMerchantCategoriesResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+fn to_merchant_category_node(node: CategoryNodeData) -> MerchantCategoryNode {
+    MerchantCategoryNode {
+        id: node.id.to_string(),
+        name: node.name,
+        sort_order: node.sort_order,
+        is_leaf: node.is_leaf,
+        children: node
+            .children
+            .into_iter()
+            .map(to_merchant_category_node)
+            .collect(),
     }
 }
 

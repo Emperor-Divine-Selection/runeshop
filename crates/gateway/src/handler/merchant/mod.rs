@@ -1,6 +1,7 @@
 mod application;
 mod auth;
 mod avatar;
+mod dictionary;
 mod password;
 mod product;
 mod profile;
@@ -8,6 +9,7 @@ mod profile;
 pub use application::*;
 pub use auth::*;
 pub use avatar::*;
+pub use dictionary::*;
 pub use password::*;
 pub use product::*;
 pub use profile::*;

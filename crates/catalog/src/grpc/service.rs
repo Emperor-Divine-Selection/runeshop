@@ -11,14 +11,15 @@ use super::{
     DeleteSpecValueRequest, DeleteSpecValueResponse, GetMerchantProductRequest,
     GetMerchantProductResponse, GetPublicProductRequest, GetPublicProductResponse,
     ListAttributesRequest, ListAttributesResponse, ListBrandsRequest, ListBrandsResponse,
-    ListCategoriesRequest, ListCategoriesResponse, ListMerchantProductsRequest,
-    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
-    ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
-    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
-    SetBrandStatusRequest, SetBrandStatusResponse, SetCategoryStatusRequest,
-    SetCategoryStatusResponse, UpdateAttributeOptionRequest, UpdateAttributeOptionResponse,
-    UpdateAttributeRequest, UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse,
-    UpdateCategoryRequest, UpdateCategoryResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
+    ListCategoriesRequest, ListCategoriesResponse, ListMerchantCategoriesRequest,
+    ListMerchantCategoriesResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
+    ListPublicProductsRequest, ListPublicProductsResponse, ListSpecGroupsRequest,
+    ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse, OffShelfProductRequest,
+    OffShelfProductResponse, PublishProductRequest, PublishProductResponse, SetBrandStatusRequest,
+    SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
+    UpdateAttributeOptionRequest, UpdateAttributeOptionResponse, UpdateAttributeRequest,
+    UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest,
+    UpdateCategoryResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
     UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
     UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
     catalog_service_server::CatalogService,
@@ -89,6 +90,13 @@ impl CatalogService for CatalogState {
         request: Request<ListCategoriesRequest>,
     ) -> Result<Response<ListCategoriesResponse>, Status> {
         super::category::list_categories(self, request).await
+    }
+
+    async fn list_merchant_categories(
+        &self,
+        request: Request<ListMerchantCategoriesRequest>,
+    ) -> Result<Response<ListMerchantCategoriesResponse>, Status> {
+        super::category::list_merchant_categories(self, request).await
     }
 
     async fn create_category(

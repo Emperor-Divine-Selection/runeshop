@@ -325,6 +325,47 @@ pub async fn load_effective_active_ids<C: ConnectionTrait>(
         .collect())
 }
 
+#[derive(Debug)]
+pub struct CategoryNode {
+    pub id: Uuid,
+    pub name: String,
+    pub sort_order: i32,
+    pub is_leaf: bool,
+    pub children: Vec<CategoryNode>,
+}
+
+/// 商家端类目树：只包含 effective active 的类目。
+pub async fn merchant_tree(db: &DatabaseConnection) -> Result<Vec<CategoryNode>, ServiceError> {
+    let categories = category::find_all(db).await?;
+    Ok(build_nodes(&categories, None))
+}
+
+fn build_nodes(categories: &[Model], parent_id: Option<Uuid>) -> Vec<CategoryNode> {
+    let mut nodes = categories
+        .iter()
+        .filter(|item| item.parent_id == parent_id)
+        .filter(|item| effective_active(categories, item.id))
+        .map(|item| {
+            let children = build_nodes(categories, Some(item.id));
+            CategoryNode {
+                id: item.id,
+                name: item.name.clone(),
+                sort_order: item.sort_order,
+                is_leaf: children.is_empty(),
+                children,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    nodes.sort_by(|left, right| {
+        left.sort_order
+            .cmp(&right.sort_order)
+            .then(left.name.cmp(&right.name))
+    });
+
+    nodes
+}
+
 fn normalize_name(raw: &str) -> Result<String, ServiceError> {
     let name = raw.trim();
     if name.is_empty() {
