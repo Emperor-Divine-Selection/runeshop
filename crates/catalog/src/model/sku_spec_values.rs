@@ -27,7 +27,7 @@ pub enum Relation {
     #[sea_orm(
         belongs_to = "super::spec_values::Entity",
         from = "(Column::SpecValueId, Column::SpecGroupId)",
-        to = "(super::spec_values::Column::Id, super::spec_values::Column::GroupId)",
+        to = "(super::spec_values::Column::Id, super::spec_values::Column::SpecGroupId)",
         on_update = "NoAction",
         on_delete = "Restrict"
     )]

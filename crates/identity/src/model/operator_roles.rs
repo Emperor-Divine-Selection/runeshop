@@ -10,7 +10,7 @@ pub struct Model {
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
     #[sea_orm(unique)]
-    pub permission: String,
+    pub code: String,
     pub name: String,
 }
 

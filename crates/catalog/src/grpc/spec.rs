@@ -209,7 +209,7 @@ fn to_spec_group_item(item: SpecGroupItemData) -> SpecGroupItem {
 fn to_spec_value_item(value: SpecValueModel) -> SpecValueItem {
     SpecValueItem {
         id: value.id.to_string(),
-        group_id: value.group_id.to_string(),
+        group_id: value.spec_group_id.to_string(),
         value: value.value,
         sort_order: value.sort_order,
         created_at: value.created_at.to_rfc3339(),

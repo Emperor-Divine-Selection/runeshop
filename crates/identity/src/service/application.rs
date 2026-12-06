@@ -153,7 +153,7 @@ pub async fn approve(
         return Err(ServiceError::Conflict("该店铺名已被占用".to_owned()));
     }
 
-    let Some(owner_role) = merchant_role::find_by_permission(&txn, "owner").await? else {
+    let Some(owner_role) = merchant_role::find_by_code(&txn, "owner").await? else {
         return Err(ServiceError::Internal("缺少 owner 角色".to_owned()));
     };
 

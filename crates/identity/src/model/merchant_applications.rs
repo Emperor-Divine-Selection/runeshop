@@ -14,7 +14,7 @@ pub struct Model {
     pub username: String,
     pub email: String,
     pub status: ApplicationStatus,
-    pub reviewed_by: Option<Uuid>,
+    pub reviewer_id: Option<Uuid>,
     pub reviewed_at: Option<DateTimeWithTimeZone>,
     #[sea_orm(column_type = "Text", nullable)]
     pub review_note: Option<String>,

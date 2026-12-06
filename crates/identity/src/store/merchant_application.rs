@@ -45,7 +45,7 @@ pub async fn claim_approved<C: ConnectionTrait>(
             Column::Status,
             Expr::value(ApplicationStatus::Approved.to_value()),
         )
-        .col_expr(Column::ReviewedBy, Expr::value(reviewer_id))
+        .col_expr(Column::ReviewerId, Expr::value(reviewer_id))
         .col_expr(Column::ReviewedAt, Expr::current_timestamp())
         .col_expr(Column::ReviewNote, Expr::value(Option::<String>::None))
         .col_expr(Column::UpdatedAt, Expr::current_timestamp())
@@ -69,7 +69,7 @@ pub async fn claim_rejected<C: ConnectionTrait>(
             Column::Status,
             Expr::value(ApplicationStatus::Rejected.to_value()),
         )
-        .col_expr(Column::ReviewedBy, Expr::value(reviewer_id))
+        .col_expr(Column::ReviewerId, Expr::value(reviewer_id))
         .col_expr(Column::ReviewedAt, Expr::current_timestamp())
         .col_expr(Column::ReviewNote, Expr::value(Some(note)))
         .col_expr(Column::UpdatedAt, Expr::current_timestamp())

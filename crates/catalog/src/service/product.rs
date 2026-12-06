@@ -378,12 +378,12 @@ pub async fn add_sku(
         let value = value_map
             .get(value_id)
             .ok_or_else(|| ServiceError::InvalidParams("规格值不存在".to_owned()))?;
-        if !groups.insert(value.group_id) {
+        if !groups.insert(value.spec_group_id) {
             return Err(ServiceError::InvalidParams(
                 "一个规格组只能选一个值".to_owned(),
             ));
         }
-        sku_specs.push((value.group_id, value.id));
+        sku_specs.push((value.spec_group_id, value.id));
     }
 
     let signature = make_signature(&parsed.spec_value_ids);
@@ -877,12 +877,12 @@ async fn build_skus<C: ConnectionTrait>(
             let value = value_map
                 .get(value_id)
                 .ok_or_else(|| ServiceError::InvalidParams("规格值不存在".to_owned()))?;
-            if !groups.insert(value.group_id) {
+            if !groups.insert(value.spec_group_id) {
                 return Err(ServiceError::InvalidParams(
                     "一个规格组只能选一个值".to_owned(),
                 ));
             }
-            sku_specs.push((value.group_id, value.id));
+            sku_specs.push((value.spec_group_id, value.id));
         }
 
         let signature = make_signature(&sku.spec_value_ids);

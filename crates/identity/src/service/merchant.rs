@@ -206,10 +206,8 @@ pub async fn list_all<C: ConnectionTrait>(
 
     let role_ids: Vec<Uuid> = rows.iter().map(|(merchant, _)| merchant.role_id).collect();
     let roles = merchant_role::find_by_ids(db, &role_ids).await?;
-    let role_names: HashMap<Uuid, String> = roles
-        .into_iter()
-        .map(|role| (role.id, role.permission))
-        .collect();
+    let role_names: HashMap<Uuid, String> =
+        roles.into_iter().map(|role| (role.id, role.code)).collect();
 
     let items = rows
         .into_iter()
@@ -267,7 +265,7 @@ pub async fn me_merchant<C: ConnectionTrait>(
     };
 
     // owner 返回 "*"（全部权限），和 §11.5 的特判保持一致
-    let permissions = if role.permission == "owner" {
+    let permissions = if role.code == "owner" {
         vec!["*".to_owned()]
     } else {
         merchant_role_permission::find_permissions(db, merchant.role_id).await?

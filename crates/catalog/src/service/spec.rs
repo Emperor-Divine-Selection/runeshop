@@ -50,7 +50,7 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<SpecGroupItem>, Service
 
     for value in values {
         values_by_group
-            .entry(value.group_id)
+            .entry(value.spec_group_id)
             .or_default()
             .push(value);
     }
@@ -170,7 +170,7 @@ pub async fn create_value(
         db,
         NewSpecValue {
             id: Uuid::now_v7(),
-            group_id,
+            spec_group_id: group_id,
             value,
             sort_order: input.sort_order,
         },
@@ -199,7 +199,7 @@ pub async fn update_value(
 
     if value != current.value {
         if let Some(existing) =
-            spec_value::find_by_group_and_value(db, current.group_id, &value).await?
+            spec_value::find_by_group_and_value(db, current.spec_group_id, &value).await?
         {
             if existing.id != id {
                 return Err(ServiceError::Conflict("规格值已存在".to_owned()));

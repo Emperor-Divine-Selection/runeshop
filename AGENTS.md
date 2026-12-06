@@ -1052,7 +1052,7 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 - **重发邀请必须让旧链接失效**：`setup_version:{merchant_id}` 版本 +1，
   token 值带版本号；旧 token 即使没被消费也对不上版本（同 session 版本号）
 
-申请表列：`id / shop_name / username / email / status / reviewed_by / reviewed_at / review_note /
+申请表列：`id / shop_name / username / email / status / reviewer_id / reviewed_at / review_note /
 created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 CHECK 保证
 「非 pending 必须有审核痕迹」（踩坑 103），待审唯一索引：`username` / `email` / `shop_name`，
 **都带 `WHERE status='pending'`**（被拒后可再申请）。
@@ -1074,11 +1074,13 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 | 运营 | `operator_roles` | `operator_role_permissions (role_id, permission)` | `operators.role_id` |
 | 商户 | `merchant_roles` | `merchant_role_permissions (role_id, permission)` | `merchants.role_id` |
 
-- **权限是字符串码**（`merchant_application.review` / `product.manage`），Rust 侧用
-  `common::permission::Permission` 枚举，数据库只存码
-- **超管 / 店主特判**：`role.permission == "super_admin"` / `"owner"` 直接放行 ——
+- **权限是字符串码**（`merchant_application.review` / `product.view`），Rust 侧只认
+  `common::permission` 注册表（常量 + `PermissionSpec`），数据库只存码
+- **超管 / 店主特判**：`role.code == "super_admin"` / `"owner"` 直接放行 ——
   否则每加一个新权限都要记得给它们授一遍，忘一次就把自己锁在门外
-- v1 商户只有两个全局角色（`owner` / `staff`），**不做每家店自定义角色**；运营同理
+- 当前商户只有全局 `owner` / `staff`；**下一步**改成：`owner` 受保护 + 店内自建角色组，
+  一个账号一个组。运营同理：`super_admin` 受保护 + 平台自建角色组（审计组就是普通组）
+- 角色表用 `code`（角色代码）+ `name`；组能勾哪些权限由注册表决定，不写死在路由里
 - 权限**不进 session**：session 活 24h，权限会变。gateway 每次查（或 5 秒缓存）
 - 校验在 **gateway**（§9 的边界）；前端菜单按权限列表过滤，但服务端必须再拦一次
 - 无权限 → `200 + code 1005`（§6）

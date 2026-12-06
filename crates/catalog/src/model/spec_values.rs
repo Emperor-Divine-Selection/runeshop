@@ -8,10 +8,10 @@ pub struct Model {
     #[sea_orm(
         primary_key,
         auto_increment = false,
-        unique_key = "uq_spec_values_id_group"
+        unique_key = "uq_spec_values_id_spec_group"
     )]
     pub id: Uuid,
-    pub group_id: Uuid,
+    pub spec_group_id: Uuid,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
     pub value: String,
@@ -24,7 +24,7 @@ pub enum Relation {
     SkuSpecValues,
     #[sea_orm(
         belongs_to = "super::spec_groups::Entity",
-        from = "Column::GroupId",
+        from = "Column::SpecGroupId",
         to = "super::spec_groups::Column::Id",
         on_update = "NoAction",
         on_delete = "Cascade"

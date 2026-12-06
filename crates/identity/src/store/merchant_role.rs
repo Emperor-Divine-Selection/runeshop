@@ -9,12 +9,12 @@ pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<M
     Ok(MerchantRoles::find_by_id(id).one(db).await?)
 }
 
-pub async fn find_by_permission<C: ConnectionTrait>(
+pub async fn find_by_code<C: ConnectionTrait>(
     db: &C,
-    permission: &str,
+    code: &str,
 ) -> Result<Option<Model>, StoreError> {
     Ok(MerchantRoles::find()
-        .filter(Column::Permission.eq(permission))
+        .filter(Column::Code.eq(code))
         .one(db)
         .await?)
 }

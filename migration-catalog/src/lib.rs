@@ -17,6 +17,8 @@ mod m20261204_161100_create_product_attribute_values;
 mod m20261206_090000_create_shop_visibility;
 mod m20261206_100000_categories_name_ci;
 mod m20261206_110000_add_archived_at_to_products;
+mod m20261206_130000_rename_spec_value_group;
+mod m20261206_140000_add_product_list_indexes;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -37,6 +39,8 @@ impl MigratorTrait for Migrator {
             Box::new(m20261206_090000_create_shop_visibility::Migration),
             Box::new(m20261206_100000_categories_name_ci::Migration),
             Box::new(m20261206_110000_add_archived_at_to_products::Migration),
+            Box::new(m20261206_130000_rename_spec_value_group::Migration),
+            Box::new(m20261206_140000_add_product_list_indexes::Migration),
         ]
     }
 }

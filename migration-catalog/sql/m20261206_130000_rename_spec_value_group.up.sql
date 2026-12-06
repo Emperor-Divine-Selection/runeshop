@@ -1,0 +1,4 @@
+ALTER TABLE spec_values RENAME COLUMN group_id TO spec_group_id;
+ALTER TABLE spec_values RENAME CONSTRAINT uq_spec_values_id_group TO uq_spec_values_id_spec_group;
+ALTER TABLE spec_values RENAME CONSTRAINT spec_values_group_id_fkey TO spec_values_spec_group_id_fkey;
+ALTER INDEX uq_spec_values_group_value RENAME TO uq_spec_values_spec_group_value;

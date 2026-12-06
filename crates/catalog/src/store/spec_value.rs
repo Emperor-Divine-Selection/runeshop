@@ -14,7 +14,7 @@ use crate::store::error::StoreError;
 #[derive(Debug)]
 pub struct NewSpecValue {
     pub id: Uuid,
-    pub group_id: Uuid,
+    pub spec_group_id: Uuid,
     pub value: String,
     pub sort_order: i32,
 }
@@ -34,7 +34,7 @@ pub async fn find_by_ids<C: ConnectionTrait>(
 
 pub async fn find_all<C: ConnectionTrait>(db: &C) -> Result<Vec<Model>, StoreError> {
     Ok(SpecValues::find()
-        .order_by_asc(Column::GroupId)
+        .order_by_asc(Column::SpecGroupId)
         .order_by_asc(Column::SortOrder)
         .order_by_asc(Column::Value)
         .all(db)
@@ -43,10 +43,10 @@ pub async fn find_all<C: ConnectionTrait>(db: &C) -> Result<Vec<Model>, StoreErr
 
 pub async fn find_by_group<C: ConnectionTrait>(
     db: &C,
-    group_id: Uuid,
+    spec_group_id: Uuid,
 ) -> Result<Vec<Model>, StoreError> {
     Ok(SpecValues::find()
-        .filter(Column::GroupId.eq(group_id))
+        .filter(Column::SpecGroupId.eq(spec_group_id))
         .order_by_asc(Column::SortOrder)
         .order_by_asc(Column::Value)
         .all(db)
@@ -59,11 +59,11 @@ pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<M
 
 pub async fn find_by_group_and_value<C: ConnectionTrait>(
     db: &C,
-    group_id: Uuid,
+    spec_group_id: Uuid,
     value: &str,
 ) -> Result<Option<Model>, StoreError> {
     Ok(SpecValues::find()
-        .filter(Column::GroupId.eq(group_id))
+        .filter(Column::SpecGroupId.eq(spec_group_id))
         .filter(Func::lower(Expr::col(Column::Value)).eq(value.to_lowercase()))
         .one(db)
         .await?)
@@ -72,7 +72,7 @@ pub async fn find_by_group_and_value<C: ConnectionTrait>(
 pub async fn create<C: ConnectionTrait>(db: &C, data: NewSpecValue) -> Result<Model, StoreError> {
     Ok(ActiveModel {
         id: Set(data.id),
-        group_id: Set(data.group_id),
+        spec_group_id: Set(data.spec_group_id),
         value: Set(data.value),
         sort_order: Set(data.sort_order),
         ..Default::default()
