@@ -12,8 +12,6 @@ use crate::middleware::permission::require_permission;
 use crate::state::GatewayState;
 use crate::transport::extract::MAX_IMAGE_BYTES;
 
-const SHOP_PROFILE: &str = "shop.profile";
-
 pub fn routes(state: GatewayState) -> Router<GatewayState> {
     Router::new()
         .route("/merchant/auth/login", post(merchant::login))
@@ -179,29 +177,24 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/shop",
-            get(merchant::get_shop)
-                .patch(merchant::update_shop)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), SHOP_PROFILE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                get(merchant::get_shop),
+                &state,
+                permission::merchant::SHOP_PROFILE_VIEW,
+            )
+            .merge(guarded(
+                patch(merchant::update_shop),
+                &state,
+                permission::merchant::SHOP_PROFILE_EDIT,
+            )),
         )
         .route(
             "/merchant/shop/logo",
-            post(merchant::upload_logo)
-                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), SHOP_PROFILE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                post(merchant::upload_logo).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
+                &state,
+                permission::merchant::SHOP_LOGO_MANAGE,
+            ),
         )
         .route(
             "/merchant/auth/password",

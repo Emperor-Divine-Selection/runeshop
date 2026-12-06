@@ -2,9 +2,9 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{MethodRouter, get, patch, post},
+    routing::{MethodRouter, delete, get, patch, post},
 };
-use common::role::Role;
+use common::{permission, role::Role};
 
 use crate::handler::operator;
 use crate::middleware::auth::auth_middleware;
@@ -48,7 +48,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             guarded(
                 get(operator::list_applications),
                 &state,
-                "merchant_application.list",
+                permission::operator::MERCHANT_APPLICATION_LIST,
             ),
         )
         .route(
@@ -56,7 +56,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             guarded(
                 get(operator::get_application),
                 &state,
-                "merchant_application.list",
+                permission::operator::MERCHANT_APPLICATION_LIST,
             ),
         )
         .route(
@@ -64,7 +64,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             guarded(
                 post(operator::approve_application),
                 &state,
-                "merchant_application.review",
+                permission::operator::MERCHANT_APPLICATION_REVIEW,
             ),
         )
         .route(
@@ -72,7 +72,7 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             guarded(
                 post(operator::reject_application),
                 &state,
-                "merchant_application.review",
+                permission::operator::MERCHANT_APPLICATION_REVIEW,
             ),
         )
         .route(
@@ -80,156 +80,250 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             guarded(
                 get(operator::list_unactivated_merchants),
                 &state,
-                "merchant_application.list",
+                permission::operator::MERCHANT_VIEW,
             ),
         )
         .route(
             "/operator/merchants",
-            guarded(get(operator::list_merchants), &state, "merchant.list"),
+            guarded(
+                get(operator::list_merchants),
+                &state,
+                permission::operator::MERCHANT_VIEW,
+            ),
         )
         .route(
             "/operator/merchants/{id}/resend-invite",
             guarded(
                 post(operator::resend_invite),
                 &state,
-                "merchant_application.review",
+                permission::operator::MERCHANT_INVITE_RESEND,
             ),
         )
         .route(
             "/operator/shops",
-            guarded(get(operator::list_shops), &state, "shop.list"),
+            guarded(
+                get(operator::list_shops),
+                &state,
+                permission::operator::SHOP_VIEW,
+            ),
         )
         .route(
             "/operator/shops/{id}",
-            guarded(get(operator::get_shop), &state, "shop.list"),
+            guarded(
+                get(operator::get_shop),
+                &state,
+                permission::operator::SHOP_VIEW,
+            ),
         )
         .route(
             "/operator/shops/{id}/freeze",
-            guarded(post(operator::freeze_shop), &state, "shop.manage"),
+            guarded(
+                post(operator::freeze_shop),
+                &state,
+                permission::operator::SHOP_FREEZE,
+            ),
         )
         .route(
             "/operator/shops/{id}/unfreeze",
-            guarded(post(operator::unfreeze_shop), &state, "shop.manage"),
+            guarded(
+                post(operator::unfreeze_shop),
+                &state,
+                permission::operator::SHOP_UNFREEZE,
+            ),
         )
         .route(
             "/operator/categories",
             guarded(
-                get(operator::list_categories).post(operator::create_category),
+                get(operator::list_categories),
                 &state,
-                "category.manage",
-            ),
+                permission::operator::CATEGORY_VIEW,
+            )
+            .merge(guarded(
+                post(operator::create_category),
+                &state,
+                permission::operator::CATEGORY_CREATE,
+            )),
         )
         .route(
             "/operator/categories/{id}",
             guarded(
-                patch(operator::update_category).delete(operator::delete_category),
+                patch(operator::update_category),
                 &state,
-                "category.manage",
-            ),
+                permission::operator::CATEGORY_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_category),
+                &state,
+                permission::operator::CATEGORY_DELETE,
+            )),
         )
         .route(
             "/operator/categories/{id}/move",
-            guarded(post(operator::move_category), &state, "category.manage"),
+            guarded(
+                post(operator::move_category),
+                &state,
+                permission::operator::CATEGORY_MOVE,
+            ),
         )
         .route(
             "/operator/categories/{id}/enable",
-            guarded(post(operator::enable_category), &state, "category.manage"),
+            guarded(
+                post(operator::enable_category),
+                &state,
+                permission::operator::CATEGORY_ENABLE,
+            ),
         )
         .route(
             "/operator/categories/{id}/disable",
-            guarded(post(operator::disable_category), &state, "category.manage"),
+            guarded(
+                post(operator::disable_category),
+                &state,
+                permission::operator::CATEGORY_DISABLE,
+            ),
         )
         .route(
             "/operator/brands",
             guarded(
-                get(operator::list_brands).post(operator::create_brand),
+                get(operator::list_brands),
                 &state,
-                "brand.manage",
-            ),
+                permission::operator::BRAND_VIEW,
+            )
+            .merge(guarded(
+                post(operator::create_brand),
+                &state,
+                permission::operator::BRAND_CREATE,
+            )),
         )
         .route(
             "/operator/brands/logo",
             guarded(
                 post(operator::upload_brand_logo).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES)),
                 &state,
-                "brand.manage",
+                permission::operator::BRAND_LOGO_MANAGE,
             ),
         )
         .route(
             "/operator/brands/{id}",
             guarded(
-                patch(operator::update_brand).delete(operator::delete_brand),
+                patch(operator::update_brand),
                 &state,
-                "brand.manage",
-            ),
+                permission::operator::BRAND_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_brand),
+                &state,
+                permission::operator::BRAND_DELETE,
+            )),
         )
         .route(
             "/operator/brands/{id}/enable",
-            guarded(post(operator::enable_brand), &state, "brand.manage"),
+            guarded(
+                post(operator::enable_brand),
+                &state,
+                permission::operator::BRAND_ENABLE,
+            ),
         )
         .route(
             "/operator/brands/{id}/disable",
-            guarded(post(operator::disable_brand), &state, "brand.manage"),
+            guarded(
+                post(operator::disable_brand),
+                &state,
+                permission::operator::BRAND_DISABLE,
+            ),
         )
         .route(
             "/operator/spec-groups",
             guarded(
-                get(operator::list_spec_groups).post(operator::create_spec_group),
+                get(operator::list_spec_groups),
                 &state,
-                "spec.manage",
-            ),
+                permission::operator::SPEC_VIEW,
+            )
+            .merge(guarded(
+                post(operator::create_spec_group),
+                &state,
+                permission::operator::SPEC_GROUP_CREATE,
+            )),
         )
         .route(
             "/operator/spec-groups/{id}",
             guarded(
-                patch(operator::update_spec_group).delete(operator::delete_spec_group),
+                patch(operator::update_spec_group),
                 &state,
-                "spec.manage",
-            ),
+                permission::operator::SPEC_GROUP_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_spec_group),
+                &state,
+                permission::operator::SPEC_GROUP_DELETE,
+            )),
         )
         .route(
             "/operator/spec-groups/{id}/values",
-            guarded(post(operator::create_spec_value), &state, "spec.manage"),
+            guarded(
+                post(operator::create_spec_value),
+                &state,
+                permission::operator::SPEC_VALUE_CREATE,
+            ),
         )
         .route(
             "/operator/spec-values/{id}",
             guarded(
-                patch(operator::update_spec_value).delete(operator::delete_spec_value),
+                patch(operator::update_spec_value),
                 &state,
-                "spec.manage",
-            ),
+                permission::operator::SPEC_VALUE_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_spec_value),
+                &state,
+                permission::operator::SPEC_VALUE_DELETE,
+            )),
         )
         .route(
             "/operator/categories/{id}/attributes",
             guarded(
-                get(operator::list_attributes).post(operator::create_attribute),
+                get(operator::list_attributes),
                 &state,
-                "attribute.manage",
-            ),
+                permission::operator::ATTRIBUTE_VIEW,
+            )
+            .merge(guarded(
+                post(operator::create_attribute),
+                &state,
+                permission::operator::ATTRIBUTE_CREATE,
+            )),
         )
         .route(
             "/operator/attributes/{id}",
             guarded(
-                patch(operator::update_attribute).delete(operator::delete_attribute),
+                patch(operator::update_attribute),
                 &state,
-                "attribute.manage",
-            ),
+                permission::operator::ATTRIBUTE_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_attribute),
+                &state,
+                permission::operator::ATTRIBUTE_DELETE,
+            )),
         )
         .route(
             "/operator/attributes/{id}/options",
             guarded(
                 post(operator::create_attribute_option),
                 &state,
-                "attribute.manage",
+                permission::operator::ATTRIBUTE_OPTION_CREATE,
             ),
         )
         .route(
             "/operator/attribute-options/{id}",
             guarded(
-                patch(operator::update_attribute_option).delete(operator::delete_attribute_option),
+                patch(operator::update_attribute_option),
                 &state,
-                "attribute.manage",
-            ),
+                permission::operator::ATTRIBUTE_OPTION_EDIT,
+            )
+            .merge(guarded(
+                delete(operator::delete_attribute_option),
+                &state,
+                permission::operator::ATTRIBUTE_OPTION_DELETE,
+            )),
         )
 }
 

@@ -588,16 +588,16 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.list` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
-| `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant_application.list` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
-| `POST /operator/merchants/{id}/resend-invite` | operator + `merchant_application.review` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
+| `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.view` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant.view` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
+| `POST /operator/merchants/{id}/resend-invite` | operator + `merchant.invite.resend` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
 
 - 全部商户列表：`status` 过滤 `active` / `frozen`，空串或缺省 = 全部；`role` 为 `owner` / `staff`
-- `merchant.list` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- `merchant.view` / `merchant.invite.resend` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
 - 未激活列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
 - 重发：`setup_version + 1` → 旧链接全部失效 → 发新邮件；这次发信是主操作，
   失败返回 5000，不静默成功
-- 权限暂时复用 `merchant_application.*`；以后细分再加 `merchant.invite`
+- 邀请邮件仍是商户入驻的唯一入口；员工 / 运营内部账号后续改为上级直接创建
 
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
@@ -606,14 +606,14 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.list` | `data:[{id,name,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
-| `GET /operator/shops/{id}` | operator + `shop.list` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count}` | `1005` 无权限 / `1006` 店铺不存在 |
-| `POST /operator/shops/{id}/freeze` | operator + `shop.manage` | `data:{status:"frozen"}` | `1005` 无权限 / `1006` 店铺不存在 |
-| `POST /operator/shops/{id}/unfreeze` | operator + `shop.manage` | `data:{status:"active"}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.view` | `data:[{id,name,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/shops/{id}` | operator + `shop.view` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `POST /operator/shops/{id}/freeze` | operator + `shop.freeze` | `data:{status:"frozen"}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `POST /operator/shops/{id}/unfreeze` | operator + `shop.unfreeze` | `data:{status:"active"}` | `1005` 无权限 / `1006` 店铺不存在 |
 
 - 状态：`active` / `frozen`，空串或缺省 = 全部
 - 分页规则和入驻申请列表一致：`page >= 1`，`page_size` 夹在 1–100
-- `shop.list` / `shop.manage` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- `shop.view` / `shop.freeze` / `shop.unfreeze` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
@@ -621,15 +621,15 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
-| `GET /merchant/shop` | merchant + `shop.profile` | 无 | `data:{id,name,description,logo_url,status,created_at,updated_at}` | `1002` / `1005` |
-| `PATCH /merchant/shop` | merchant + `shop.profile` | `{description?}` | 同上 | `1002` / `1003` 超过 500 字 / `1005` |
-| `POST /merchant/shop/logo` | merchant + `shop.profile` | 原始图片字节，≤5 MB | `data:{logo_url}` | `1002` / `1003` 格式或大小 / `413` 超大 |
+| `GET /merchant/shop` | merchant + `shop.profile.view` | 无 | `data:{id,name,description,logo_url,status,created_at,updated_at}` | `1002` / `1005` |
+| `PATCH /merchant/shop` | merchant + `shop.profile.edit` | `{description?}` | 同上 | `1002` / `1003` 超过 500 字 / `1005` |
+| `POST /merchant/shop/logo` | merchant + `shop.logo.manage` | 原始图片字节，≤5 MB | `data:{logo_url}` | `1002` / `1003` 格式或大小 / `413` 超大 |
 
 - `shops` 加 `description text`、`logo_key varchar(255)`；店名暂不允许商家改
 - `PATCH` 不传 `description` = 不修改；传空串 / 全空格 = 清空
 - logo key：`shops/{shop_id}/{uuid}.png`（`MediaKind::ShopLogo`，512 PNG）
 - 上传顺序同头像：新图 → 写 DB → 删旧图；写 DB 失败删新图，删旧图失败只记日志
-- `shop.profile` 目前只有 owner 的 `*` 能过；staff 授权等员工体系落地后再种
+- `shop.profile.view` / `shop.profile.edit` / `shop.logo.manage` 目前只有 owner 的 `*` 能过；staff 授权等员工体系落地后再种
 
 ### 商品域（2026-12-06 补）
 
@@ -709,7 +709,10 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 ### 字典管理（运营端，2026-12-06 补）
 
-权限：`category.manage` / `brand.manage` / `spec.manage` / `attribute.manage`。
+权限按动作拆开：`category.view/create/edit/delete/move/enable/disable`、
+`brand.view/create/edit/delete/enable/disable/logo.manage`、
+`spec.view/spec.group.create|edit|delete/spec.value.create|edit|delete`、
+`attribute.view/create/edit/delete/attribute.option.create|edit|delete`。
 目前只有 super_admin 的 `*` 能过；reviewer 还没授。
 
 **类目**
@@ -1376,6 +1379,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `shops` 加 `description` / `logo_key`；`GET/PATCH /merchant/shop` + `POST /merchant/shop/logo`
       `MediaKind::ShopLogo` → `shops/{shop_id}/{uuid}.png`；权限 `shop.profile`
       验收：简介修改 / 清空 / 超长 1003；logo 上传 / 替换后旧图 404；非图片 1003；无 Cookie 1002
+- [x] **5.7.5 权限码细拆** ✅ 2026-12-06
+      商户：商品 / 字典 / 店铺；运营：入驻 / 商户 / 店铺 / 字典
+      同一路径不同方法分别挂权限；新增 SKU / 创建商品同时要求改价权限
+      验收：owner / super_admin 全通；reviewer 仍只有入驻审核权限
 - [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
