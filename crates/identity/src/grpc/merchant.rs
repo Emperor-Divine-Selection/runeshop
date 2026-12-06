@@ -6,18 +6,21 @@ use crate::service::LoginInput;
 use crate::service::avatar;
 use crate::service::merchant::{
     change_password, get_operator_merchant as get_operator_merchant_service, list_all, login,
-    me_merchant, set_password, update_nickname,
+    me_merchant, set_operator_merchant_status, set_password, update_nickname,
 };
+use crate::service::role::AuditContext;
 use crate::service::shop;
 
 use super::{
     ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, DeleteAvatarRequest,
-    DeleteAvatarResponse, GetMerchantRequest, GetMerchantResponse, GetOperatorMerchantRequest,
-    GetOperatorMerchantResponse, IdentityState, ListMerchantsRequest, ListMerchantsResponse,
-    LoginMerchantRequest, LoginMerchantResponse, MerchantListItem as ProtoMerchantListItem,
-    MerchantStatus as ProtoMerchantStatus, OperatorMerchantDetail, SetMerchantPasswordRequest,
-    SetMerchantPasswordResponse, UpdateMerchantProfileRequest, UpdateMerchantProfileResponse,
-    UploadAvatarRequest, UploadAvatarResponse, ok_status, to_business_status, to_transport_status,
+    DeleteAvatarResponse, FreezeMerchantRequest, GetMerchantRequest, GetMerchantResponse,
+    GetOperatorMerchantRequest, GetOperatorMerchantResponse, IdentityState, ListMerchantsRequest,
+    ListMerchantsResponse, LoginMerchantRequest, LoginMerchantResponse,
+    MerchantListItem as ProtoMerchantListItem, MerchantStatus as ProtoMerchantStatus,
+    OperatorMerchantDetail, SetMerchantPasswordRequest, SetMerchantPasswordResponse,
+    SetMerchantStatusResponse, UnfreezeMerchantRequest, UpdateMerchantProfileRequest,
+    UpdateMerchantProfileResponse, UploadAvatarRequest, UploadAvatarResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -113,6 +116,87 @@ pub async fn get_operator_merchant(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(GetOperatorMerchantResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn freeze_merchant(
+    grpc: &IdentityState,
+    request: Request<FreezeMerchantRequest>,
+) -> Result<Response<SetMerchantStatusResponse>, Status> {
+    handle_merchant_status(grpc, request, DomainMerchantStatus::Frozen).await
+}
+
+pub async fn unfreeze_merchant(
+    grpc: &IdentityState,
+    request: Request<UnfreezeMerchantRequest>,
+) -> Result<Response<SetMerchantStatusResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    apply_merchant_status(
+        grpc,
+        &input.merchant_id,
+        &input.actor_id,
+        ip,
+        user_agent,
+        DomainMerchantStatus::Active,
+    )
+    .await
+}
+
+async fn handle_merchant_status(
+    grpc: &IdentityState,
+    request: Request<FreezeMerchantRequest>,
+    status: DomainMerchantStatus,
+) -> Result<Response<SetMerchantStatusResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+
+    apply_merchant_status(
+        grpc,
+        &input.merchant_id,
+        &input.actor_id,
+        ip,
+        user_agent,
+        status,
+    )
+    .await
+}
+
+async fn apply_merchant_status(
+    grpc: &IdentityState,
+    merchant_id: &str,
+    actor_id: &str,
+    ip: Option<std::net::IpAddr>,
+    user_agent: Option<String>,
+    status: DomainMerchantStatus,
+) -> Result<Response<SetMerchantStatusResponse>, Status> {
+    let merchant_id = Uuid::parse_str(merchant_id)
+        .map_err(|_| Status::invalid_argument("商户编号格式不正确（merchant_id）"))?;
+    let audit_ctx = AuditContext {
+        actor_id: Uuid::parse_str(actor_id)
+            .map_err(|_| Status::invalid_argument("操作者编号格式不正确（actor_id）"))?,
+        ip,
+        user_agent,
+    };
+
+    match set_operator_merchant_status(&grpc.db, &grpc.sessions, merchant_id, status, &audit_ctx)
+        .await
+    {
+        Ok(merchant) => Ok(Response::new(SetMerchantStatusResponse {
+            status: Some(ok_status()),
+            merchant_id: merchant.id.to_string(),
+            merchant_status: crate::service::merchant::merchant_status_label(&merchant.status)
+                .to_owned(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(SetMerchantStatusResponse {
                 status: Some(status),
                 ..Default::default()
             })),

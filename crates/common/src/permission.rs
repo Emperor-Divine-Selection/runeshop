@@ -42,6 +42,8 @@ pub mod operator {
     pub const MERCHANT_APPLICATION_REVIEW: &str = "merchant_application.review";
     pub const MERCHANT_VIEW: &str = "merchant.view";
     pub const MERCHANT_INVITE_RESEND: &str = "merchant.invite.resend";
+    pub const MERCHANT_FREEZE: &str = "merchant.freeze";
+    pub const MERCHANT_UNFREEZE: &str = "merchant.unfreeze";
 
     pub const SHOP_VIEW: &str = "shop.view";
     pub const SHOP_FREEZE: &str = "shop.freeze";

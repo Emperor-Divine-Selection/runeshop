@@ -594,14 +594,18 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.view` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
 | `GET /operator/merchants/{id}` | operator + `merchant.view` | `data:{id,username,email,nickname,avatar_url,role_id,role_code,role_name,status,shop_id,shop_name,shop_logo_url,shop_description,must_change_password,created_at,updated_at}` | `1005` 无权限 / `1006` 商户不存在 |
 | `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant.view` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
+| `POST /operator/merchants/{id}/freeze` | operator + `merchant.freeze` | `data:{id,status:"frozen"}` | `1005` / `1006` 商户不存在 |
+| `POST /operator/merchants/{id}/unfreeze` | operator + `merchant.unfreeze` | `data:{id,status:"active"}` | `1005` / `1006` 商户不存在 |
 | `POST /operator/merchants/{id}/resend-invite` | operator + `merchant.invite.resend` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
 
 - 全部商户列表：`status` 过滤 `active` / `frozen`，空串或缺省 = 全部；`role` 为 `owner` / `staff`
-- `merchant.view` / `merchant.invite.resend` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- `merchant.view` / `merchant.invite.resend` / `merchant.freeze` / `merchant.unfreeze` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
 - 未激活列表只含 `password_hash IS NULL` 且 `status = 'active'` 的商户
 - 重发：`setup_version + 1` → 旧链接全部失效 → 发新邮件；这次发信是主操作，
   失败返回 5000，不静默成功
-- 邀请邮件仍是商户入驻的唯一入口；员工 / 运营内部账号后续改为上级直接创建
+- 冻结商户账号：`status = frozen`，踢旧 session；登录返回 `1002`；不影响整店和员工
+- 解冻：`status = active`，可以重新登录
+- 邀请邮件仍是商户入驻的唯一入口；员工 / 运营内部账号由上级直接创建
 
 > 顺序纪律：**先算 token，再判状态，最后才写外部系统**。
 > 反例见踩坑 78 —— 副作用写在判定之前，登录失败却在 Valkey 留了个 24h 的孤儿 token。
@@ -668,7 +672,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `PATCH /operator/roles/{id}` | operator + `operator.role.manage` | `{name?, permissions?}` → 角色组 | `1003` / `1004` / `1006` 受保护或不存在 |
 | `DELETE /operator/roles/{id}` | operator + `operator.role.manage` | `200 + code:0` | `1006` 受保护 / 还有账号 / 不存在 |
 
-- 权限目录从 `identity_db.permissions` 读（`scope = operator`，41 条）
+- 权限目录从 `identity_db.permissions` 读（`scope = operator`，43 条）
 - 受保护角色返回 `permissions: ["*"]`；`reviewer` 返回真实权限码
 - 角色列表一次批量查权限，避免 N+1
 - 自建组保存权限时校验：码存在、scope 对齐、`assignable = true`
@@ -1515,12 +1519,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **5.8.0 角色组表结构** ✅ 2026-12-06
       `merchant_roles` 加 `shop_id` / `is_protected`；自建组按店唯一
       `operator_roles` 加 `is_protected`；`permissions` 加 `assignable`
-      新增员工 / 账号 / 角色 / 审计权限码（商户 22、运营 41）
+      新增员工 / 账号 / 角色 / 审计权限码（商户 22、运营 43）
       验收：owner / super_admin 标记受保护；迁移后登录与列表正常
 - [x] **5.8.1 运营端角色组只读接口** ✅ 2026-12-06
       `GET /operator/permissions`：从 DB 读运营权限目录
       `GET /operator/roles`：角色组 + 权限，受保护组返回 `["*"]`
-      验收：super_admin 41 条权限 / 2 个角色；reviewer 访问 `1005`
+      验收：super_admin 43 条权限 / 2 个角色；reviewer 访问 `1005`
 - [x] **5.8.2 运营端角色组写接口 + 审计** ✅ 2026-12-06
       `POST/PATCH/DELETE /operator/roles`；权限校验 / 受保护角色 / 有账号不能删
       `audit_logs` 表：操作者、动作、目标、新旧权限、IP、UA
@@ -1574,6 +1578,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **5.10.1 监管历史查询** ✅ 2026-12-06
       `GET /operator/products/{id}/moderation-logs`：分页 + 按商品过滤
       验收：主商品 2 条记录（强制下架 / 解除）；未知商品 1006；auditor 1005
+- [x] **5.11 运营商户账号冻结 / 解冻** ✅ 2026-12-06
+      `POST /operator/merchants/{id}/freeze|unfreeze`；冻结踢旧 session
+      审计 `operator.merchant.frozen|unfrozen`，带 shop_id / IP / UA
+      验收：冻结后旧 Cookie 1002、登录 1002；解冻恢复；auditor 1005
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

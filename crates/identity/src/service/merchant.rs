@@ -3,12 +3,12 @@ use std::net::IpAddr;
 
 use common::password::{hash_password, verify_password};
 use common::role::Role;
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::merchants::Model as MerchantModel;
-use crate::model::sea_orm_active_enums::{MerchantStatus, ShopStatus};
+use crate::model::sea_orm_active_enums::{MerchantStatus, PermissionScope, ShopStatus};
 use crate::model::shops::Model as ShopModel;
 use crate::service::LoginInput;
 use crate::service::credential::{
@@ -17,12 +17,14 @@ use crate::service::credential::{
 };
 use crate::service::error::ServiceError;
 use crate::service::normalize::normalize_username;
+use crate::service::role::{AuditContext, write_audit};
 use crate::service::validate::{password_too_long, validate_nickname, validate_password};
 use crate::store::login_audit;
 use crate::store::merchant::{
     find_by_id, find_by_username, list_page, set_password_hash_if_null,
     update_nickname as update_merchant_nickname,
     update_password_hash_if_matches as update_merchant_password_hash,
+    update_status as update_merchant_status,
 };
 use crate::store::{merchant_role, merchant_role_permission, shop};
 
@@ -230,6 +232,57 @@ pub fn merchant_status_label(status: &MerchantStatus) -> &'static str {
         MerchantStatus::Active => "active",
         MerchantStatus::Frozen => "frozen",
     }
+}
+
+pub async fn set_operator_merchant_status(
+    db: &DatabaseConnection,
+    sessions: &SessionStore,
+    merchant_id: Uuid,
+    status: MerchantStatus,
+    audit_ctx: &AuditContext,
+) -> Result<MerchantModel, ServiceError> {
+    let txn = db.begin().await?;
+
+    let current = find_by_id(&txn, merchant_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商户不存在".to_owned()))?;
+
+    if current.status == status {
+        txn.commit().await?;
+        return Ok(current);
+    }
+
+    let updated = update_merchant_status(&txn, merchant_id, status.clone())
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商户不存在".to_owned()))?;
+
+    if status == MerchantStatus::Frozen {
+        sessions.bump_version(Role::Merchant, &merchant_id).await?;
+    }
+
+    let (action, status_label) = if status == MerchantStatus::Frozen {
+        ("operator.merchant.frozen", "frozen")
+    } else {
+        ("operator.merchant.unfrozen", "active")
+    };
+
+    write_audit(
+        &txn,
+        audit_ctx,
+        PermissionScope::Operator,
+        Some(current.shop_id),
+        action,
+        "merchant",
+        merchant_id,
+        serde_json::json!({
+            "username": current.username,
+            "status": status_label,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(updated)
 }
 
 /// 运营看全部商户；`status = None` 表示全部。

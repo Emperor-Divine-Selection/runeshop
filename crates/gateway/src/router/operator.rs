@@ -100,6 +100,22 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             ),
         )
         .route(
+            "/operator/merchants/{id}/freeze",
+            guarded(
+                post(operator::freeze_merchant),
+                &state,
+                permission::operator::MERCHANT_FREEZE,
+            ),
+        )
+        .route(
+            "/operator/merchants/{id}/unfreeze",
+            guarded(
+                post(operator::unfreeze_merchant),
+                &state,
+                permission::operator::MERCHANT_UNFREEZE,
+            ),
+        )
+        .route(
             "/operator/merchants/{id}/resend-invite",
             guarded(
                 post(operator::resend_invite),

@@ -108,6 +108,20 @@ impl identity_service_server::IdentityService for IdentityState {
         merchant::get_operator_merchant(self, request).await
     }
 
+    async fn freeze_merchant(
+        &self,
+        request: Request<FreezeMerchantRequest>,
+    ) -> Result<Response<SetMerchantStatusResponse>, Status> {
+        merchant::freeze_merchant(self, request).await
+    }
+
+    async fn unfreeze_merchant(
+        &self,
+        request: Request<UnfreezeMerchantRequest>,
+    ) -> Result<Response<SetMerchantStatusResponse>, Status> {
+        merchant::unfreeze_merchant(self, request).await
+    }
+
     async fn get_operator(
         &self,
         request: Request<GetOperatorRequest>,

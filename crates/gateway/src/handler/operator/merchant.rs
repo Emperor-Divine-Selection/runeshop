@@ -1,13 +1,20 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::{HeaderMap, header::USER_AGENT},
+};
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     grpc::{
-        GetOperatorMerchantRequest, ListMerchantsRequest, ListUnactivatedMerchantsRequest,
-        MerchantStatus as ProtoMerchantStatus, ResendMerchantInviteRequest,
+        FreezeMerchantRequest, GetOperatorMerchantRequest, ListMerchantsRequest,
+        ListUnactivatedMerchantsRequest, MerchantStatus as ProtoMerchantStatus,
+        ResendMerchantInviteRequest, UnfreezeMerchantRequest, attach_client_ip, attach_user_agent,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiQuery,
     transport::response::Envelope,
@@ -170,6 +177,89 @@ pub async fn get_merchant(
         must_change_password: merchant.must_change_password,
         created_at: merchant.created_at,
         updated_at: merchant.updated_at,
+    }))
+}
+
+#[derive(Serialize)]
+pub struct MerchantStatusReply {
+    pub id: String,
+    pub status: String,
+}
+
+pub async fn freeze_merchant(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Path(merchant_id): Path<String>,
+) -> Result<Envelope<MerchantStatusReply>, ApiError> {
+    set_merchant_status(state, current, ip, headers, merchant_id, false).await
+}
+
+pub async fn unfreeze_merchant(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Path(merchant_id): Path<String>,
+) -> Result<Envelope<MerchantStatusReply>, ApiError> {
+    set_merchant_status(state, current, ip, headers, merchant_id, true).await
+}
+
+async fn set_merchant_status(
+    state: GatewayState,
+    current: CurrentUser,
+    ip: Option<std::net::IpAddr>,
+    headers: HeaderMap,
+    merchant_id: String,
+    unfreeze: bool,
+) -> Result<Envelope<MerchantStatusReply>, ApiError> {
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+
+    let reply = if unfreeze {
+        let mut request = tonic::Request::new(UnfreezeMerchantRequest {
+            merchant_id,
+            actor_id: current.id,
+        });
+        attach_client_ip(&mut request, ip);
+        attach_user_agent(&mut request, user_agent);
+
+        state
+            .identity
+            .clone()
+            .unfreeze_merchant(request)
+            .await?
+            .into_inner()
+    } else {
+        let mut request = tonic::Request::new(FreezeMerchantRequest {
+            merchant_id,
+            actor_id: current.id,
+        });
+        attach_client_ip(&mut request, ip);
+        attach_user_agent(&mut request, user_agent);
+
+        state
+            .identity
+            .clone()
+            .freeze_merchant(request)
+            .await?
+            .into_inner()
+    };
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    Ok(Envelope::ok(MerchantStatusReply {
+        id: reply.merchant_id,
+        status: reply.merchant_status,
     }))
 }
 

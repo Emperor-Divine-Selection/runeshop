@@ -141,6 +141,8 @@ service IdentityService {
   // 运营商户账号列表
   rpc ListMerchants(ListMerchantsRequest) returns (ListMerchantsResponse);
   rpc GetOperatorMerchant(GetOperatorMerchantRequest) returns (GetOperatorMerchantResponse);
+  rpc FreezeMerchant(FreezeMerchantRequest) returns (SetMerchantStatusResponse);
+  rpc UnfreezeMerchant(UnfreezeMerchantRequest) returns (SetMerchantStatusResponse);
 
   rpc Logout(LogoutRequest) returns (LogoutResponse);
 }
@@ -891,6 +893,22 @@ message OperatorMerchantDetail {
 message GetOperatorMerchantResponse {
   BusinessStatus          status   = 1;
   OperatorMerchantDetail  merchant = 2;
+}
+
+message FreezeMerchantRequest {
+  string merchant_id = 1;
+  string actor_id    = 2;
+}
+
+message UnfreezeMerchantRequest {
+  string merchant_id = 1;
+  string actor_id    = 2;
+}
+
+message SetMerchantStatusResponse {
+  BusinessStatus status          = 1;
+  string         merchant_id     = 2;
+  string         merchant_status = 3;
 }
 
 // application_id 来自 URL；reviewer_id 只能由 gateway 从 token 填充（IDOR，§9.1）
