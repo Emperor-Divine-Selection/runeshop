@@ -1,0 +1,288 @@
+mod mapping;
+mod public;
+
+pub(super) use public::{get_public_product, list_public_products};
+
+use tonic::{Request, Response, Status};
+
+use super::common::{
+    non_empty, ok_status, product_status_label, required_metadata_uuid, to_business_status,
+    to_transport_status,
+};
+use super::{
+    CreateProductAttribute, CreateProductImage, CreateProductRequest, CreateProductResponse,
+    CreateProductSku, GetMerchantProductRequest, GetMerchantProductResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
+    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    UploadProductImageRequest, UploadProductImageResponse,
+};
+use crate::service::cover;
+use crate::service::product::{
+    self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
+    CreateProductSkuInput, ListProductsInput,
+};
+use crate::state::CatalogState;
+use mapping::to_product_detail;
+
+pub(super) async fn create_product(
+    state: &CatalogState,
+    request: Request<CreateProductRequest>,
+) -> Result<Response<CreateProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, "创建商品");
+
+    let result = product::create_product(
+        &state.db,
+        shop_id,
+        CreateProductInput {
+            category_id: input.category_id,
+            brand_id: non_empty(input.brand_id),
+            name: input.name,
+            subtitle: non_empty(input.subtitle),
+            description: non_empty(input.description),
+            images: input.images.into_iter().map(to_image_input).collect(),
+            skus: input.skus.into_iter().map(to_sku_input).collect(),
+            attributes: input
+                .attributes
+                .into_iter()
+                .map(to_attribute_input)
+                .collect(),
+        },
+    )
+    .await;
+
+    match result {
+        Ok(product) => Ok(Response::new(CreateProductResponse {
+            status: Some(ok_status()),
+            id: product.id.to_string(),
+            shop_id: product.shop_id.to_string(),
+            category_id: product.category_id.to_string(),
+            brand_id: product
+                .brand_id
+                .map(|id| id.to_string())
+                .unwrap_or_default(),
+            name: product.name,
+            subtitle: product.subtitle.unwrap_or_default(),
+            description: product.description.unwrap_or_default(),
+            product_status: product_status_label(product.status).to_owned(),
+            created_at: product.created_at.to_rfc3339(),
+            updated_at: product.updated_at.to_rfc3339(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(CreateProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn list_merchant_products(
+    state: &CatalogState,
+    request: Request<ListMerchantProductsRequest>,
+) -> Result<Response<ListMerchantProductsResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(
+        %shop_id,
+        %merchant_id,
+        status = %input.status,
+        page = input.page,
+        page_size = input.page_size,
+        "查询商品列表"
+    );
+
+    let result = product::list_products(
+        &state.db,
+        shop_id,
+        ListProductsInput {
+            status: non_empty(input.status),
+            page: input.page,
+            page_size: input.page_size,
+        },
+    )
+    .await;
+
+    match result {
+        Ok(list) => Ok(Response::new(ListMerchantProductsResponse {
+            status: Some(ok_status()),
+            items: list
+                .items
+                .into_iter()
+                .map(|item| MerchantProductListItem {
+                    id: item.id.to_string(),
+                    name: item.name,
+                    subtitle: item.subtitle.unwrap_or_default(),
+                    product_status: product_status_label(item.status).to_owned(),
+                    cover_image_url: item
+                        .cover_image_key
+                        .map(|key| state.media.public_url(&key))
+                        .unwrap_or_default(),
+                    min_price_cents: item.min_price_cents,
+                    max_price_cents: item.max_price_cents,
+                    sku_count: item.sku_count,
+                    created_at: item.created_at.to_rfc3339(),
+                    updated_at: item.updated_at.to_rfc3339(),
+                })
+                .collect(),
+            total: list.total as i64,
+            page: list.page as i32,
+            page_size: list.page_size as i32,
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListMerchantProductsResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn get_merchant_product(
+    state: &CatalogState,
+    request: Request<GetMerchantProductRequest>,
+) -> Result<Response<GetMerchantProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "查询商品详情");
+
+    let result = product::get_product(&state.db, shop_id, &input.product_id).await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(GetMerchantProductResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetMerchantProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn publish_product(
+    state: &CatalogState,
+    request: Request<PublishProductRequest>,
+) -> Result<Response<PublishProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "上架商品");
+
+    let result = product::publish_product(&state.db, shop_id, &input.product_id).await;
+
+    match result {
+        Ok(product) => Ok(Response::new(PublishProductResponse {
+            status: Some(ok_status()),
+            id: product.id.to_string(),
+            product_status: product_status_label(product.status).to_owned(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(PublishProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn off_shelf_product(
+    state: &CatalogState,
+    request: Request<OffShelfProductRequest>,
+) -> Result<Response<OffShelfProductResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "下架商品");
+
+    let result = product::off_shelf_product(&state.db, shop_id, &input.product_id).await;
+
+    match result {
+        Ok(product) => Ok(Response::new(OffShelfProductResponse {
+            status: Some(ok_status()),
+            id: product.id.to_string(),
+            product_status: product_status_label(product.status).to_owned(),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(OffShelfProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn upload_product_image(
+    state: &CatalogState,
+    request: Request<UploadProductImageRequest>,
+) -> Result<Response<UploadProductImageResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, "上传商品图片");
+
+    let result = cover::upload_cover(state.media.as_ref(), shop_id, input.image).await;
+
+    match result {
+        Ok((key, url)) => Ok(Response::new(UploadProductImageResponse {
+            status: Some(ok_status()),
+            image_key: key,
+            image_url: url,
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UploadProductImageResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+fn to_image_input(image: CreateProductImage) -> CreateProductImageInput {
+    CreateProductImageInput {
+        image_key: image.image_key,
+        sort_order: image.sort_order,
+        is_cover: image.is_cover,
+    }
+}
+
+fn to_sku_input(sku: CreateProductSku) -> CreateProductSkuInput {
+    CreateProductSkuInput {
+        sku_code: non_empty(sku.sku_code),
+        spec_value_ids: sku.spec_value_ids,
+        price_cents: sku.price_cents,
+        original_price_cents: sku.original_price_cents,
+    }
+}
+
+fn to_attribute_input(attribute: CreateProductAttribute) -> CreateProductAttributeInput {
+    CreateProductAttributeInput {
+        attribute_id: attribute.attribute_id,
+        option_id: non_empty(attribute.option_id),
+        value_text: non_empty(attribute.value_text),
+    }
+}
