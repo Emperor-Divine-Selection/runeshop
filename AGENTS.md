@@ -620,6 +620,20 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
+### 审计查询（2026-12-06 补）
+
+权限：`audit.view`（`assignable = true`，可以给审计组）。
+
+| 接口 | 认证 | 成功 | 失败 |
+|---|---|---|---|
+| `GET /operator/audit-logs?action=&page=&page_size=` | operator + `audit.view` | `data:[{id,scope,shop_id,actor_id,action,target_type,target_id,detail,ip,user_agent,created_at}]` + `meta` | `1002` / `1005` |
+| `GET /merchant/audit-logs?action=&page=&page_size=` | merchant + `audit.view` | 同上，只含本店 | `1002` / `1005` |
+
+- 运营只返回 `scope = operator`；商户只返回 `scope = merchant AND shop_id = 当前店`
+- `detail` 返回 JSON 对象，不是字符串
+- `action` 精确匹配，空串 = 全部
+- 按 `created_at DESC, id DESC` 排序，分页进 `meta`
+
 ### 运营端账号（列表 + 直接创建，2026-12-06 补）
 
 权限：operator + `operator.account.manage`（目前只有 super_admin 的 `*`）。
@@ -1521,6 +1535,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `PATCH /operator/operators/{id}`、`disable|enable`、`reset-password`
       超管账号不可操作；停用 / 重置踢旧 session；全部写审计
       验收：换组 / 停用 / 重置 / 改密全通过；操作超管 1006；分配超管 1003
+- [x] **5.9 审计查询** ✅ 2026-12-06
+      `GET /operator/audit-logs`（scope=operator）
+      `GET /merchant/audit-logs`（scope=merchant + 本店 shop_id）
+      分页 + action 精确过滤；`detail` 返回 JSON 对象
+      验收：运营 10 条 / 商户 10 条互不串；staff1 加 audit.view 后只看本店
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

@@ -200,6 +200,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/merchant/audit-logs",
+            guarded(
+                get(merchant::list_audit_logs),
+                &state,
+                permission::merchant::AUDIT_VIEW,
+            ),
+        )
+        .route(
             "/merchant/staff",
             guarded(
                 get(merchant::list_staff),

@@ -1,4 +1,5 @@
 mod application;
+mod audit;
 mod auth;
 mod avatar;
 mod common;
@@ -11,6 +12,7 @@ mod shop;
 mod staff;
 
 pub use application::*;
+pub use audit::*;
 pub use auth::*;
 pub use avatar::*;
 pub use dictionary::*;

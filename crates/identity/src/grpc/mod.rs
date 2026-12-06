@@ -9,6 +9,7 @@ use crate::service::error::ServiceError;
 use crate::state::IdentityState;
 
 mod application;
+mod audit;
 mod customer;
 mod merchant;
 mod operator;
@@ -231,6 +232,20 @@ impl identity_service_server::IdentityService for IdentityState {
         request: Request<ResetOperatorAccountPasswordRequest>,
     ) -> Result<Response<ResetOperatorAccountPasswordResponse>, Status> {
         operator_account::reset_operator_account_password(self, request).await
+    }
+
+    async fn list_operator_audit_logs(
+        &self,
+        request: Request<ListAuditLogsRequest>,
+    ) -> Result<Response<ListAuditLogsResponse>, Status> {
+        audit::list_operator_audit_logs(self, request).await
+    }
+
+    async fn list_merchant_audit_logs(
+        &self,
+        request: Request<ListMerchantAuditLogsRequest>,
+    ) -> Result<Response<ListAuditLogsResponse>, Status> {
+        audit::list_merchant_audit_logs(self, request).await
     }
 
     async fn create_operator_role(

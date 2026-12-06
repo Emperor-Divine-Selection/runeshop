@@ -95,6 +95,8 @@ service IdentityService {
   rpc DisableOperatorAccount(SetOperatorAccountStatusRequest) returns (SetOperatorAccountStatusResponse);
   rpc EnableOperatorAccount(SetOperatorAccountStatusRequest) returns (SetOperatorAccountStatusResponse);
   rpc ResetOperatorAccountPassword(ResetOperatorAccountPasswordRequest) returns (ResetOperatorAccountPasswordResponse);
+  rpc ListOperatorAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsResponse);
+  rpc ListMerchantAuditLogs(ListMerchantAuditLogsRequest) returns (ListAuditLogsResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -745,6 +747,41 @@ message ResetOperatorAccountPasswordRequest {
 
 message ResetOperatorAccountPasswordResponse {
   BusinessStatus status = 1;
+}
+
+message ListAuditLogsRequest {
+  string action    = 1; // 空串 = 全部
+  uint32 page      = 2;
+  uint32 page_size = 3;
+}
+
+message ListMerchantAuditLogsRequest {
+  string shop_id   = 1;
+  string action    = 2;
+  uint32 page      = 3;
+  uint32 page_size = 4;
+}
+
+message AuditLogItem {
+  string id          = 1;
+  string scope       = 2; // merchant / operator
+  string shop_id     = 3; // 空串 = 平台级
+  string actor_id    = 4;
+  string action      = 5;
+  string target_type = 6;
+  string target_id   = 7;
+  string detail      = 8; // JSON 字符串
+  string ip          = 9;
+  string user_agent  = 10;
+  string created_at  = 11;
+}
+
+message ListAuditLogsResponse {
+  BusinessStatus        status    = 1;
+  repeated AuditLogItem logs      = 2;
+  uint64                total     = 3;
+  uint32                page      = 4;
+  uint32                page_size = 5;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

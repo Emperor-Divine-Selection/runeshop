@@ -360,6 +360,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             )),
         )
         .route(
+            "/operator/audit-logs",
+            guarded(
+                get(operator::list_audit_logs),
+                &state,
+                permission::operator::AUDIT_VIEW,
+            ),
+        )
+        .route(
             "/operator/operators/{id}",
             guarded(
                 patch(operator::update_account),

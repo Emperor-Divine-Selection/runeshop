@@ -1,9 +1,12 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::entity::prelude::Json;
-use sea_orm::{ActiveModelTrait, ConnectionTrait};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
+};
 use uuid::Uuid;
 
-use crate::model::audit_logs::ActiveModel;
+use crate::model::audit_logs::{ActiveModel, Column, Entity, Model};
 use crate::model::sea_orm_active_enums::PermissionScope;
 use crate::store::error::StoreError;
 
@@ -39,4 +42,38 @@ pub async fn create<C: ConnectionTrait>(db: &C, data: NewAuditLog) -> Result<(),
     .await?;
 
     Ok(())
+}
+
+#[derive(Debug)]
+pub struct AuditFilter {
+    pub scope: PermissionScope,
+    pub shop_id: Option<Uuid>,
+    pub action: Option<String>,
+    pub page: u64,
+    pub page_size: u64,
+}
+
+pub async fn list_page<C: ConnectionTrait>(
+    db: &C,
+    filter: AuditFilter,
+) -> Result<(Vec<Model>, u64), StoreError> {
+    let mut query = Entity::find().filter(Column::Scope.eq(filter.scope));
+
+    if let Some(shop_id) = filter.shop_id {
+        query = query.filter(Column::ShopId.eq(shop_id));
+    }
+    if let Some(action) = filter.action.filter(|value| !value.is_empty()) {
+        query = query.filter(Column::Action.eq(action));
+    }
+
+    let total = query.clone().count(db).await?;
+    let items = query
+        .order_by_desc(Column::CreatedAt)
+        .order_by_desc(Column::Id)
+        .offset((filter.page - 1) * filter.page_size)
+        .limit(filter.page_size)
+        .all(db)
+        .await?;
+
+    Ok((items, total))
 }
