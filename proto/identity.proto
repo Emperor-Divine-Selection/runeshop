@@ -429,10 +429,12 @@ message ListShopsRequest {
 }
 
 message ShopSummary {
-  string id         = 1;
-  string name       = 2;
-  string status     = 3; // active / frozen
-  string created_at = 4; // RFC3339 UTC
+  string id          = 1;
+  string name        = 2;
+  string status      = 3; // active / frozen
+  string created_at  = 4; // RFC3339 UTC
+  string logo_url    = 5; // 空串 = 未设置
+  string description = 6; // 空串 = 未设置
 }
 
 message ListShopsResponse {
@@ -455,6 +457,8 @@ message ShopDetail {
   string owner_username  = 5; // 空串 = 没有店主
   string owner_email     = 6;
   uint64 merchant_count  = 7; // 店主 + 店小二
+  string logo_url        = 8; // 空串 = 未设置
+  string description     = 9; // 空串 = 未设置
 }
 
 message GetShopResponse {

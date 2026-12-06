@@ -609,14 +609,15 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.view` | `data:[{id,name,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
-| `GET /operator/shops/{id}` | operator + `shop.view` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count}` | `1005` 无权限 / `1006` 店铺不存在 |
+| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.view` | `data:[{id,name,status,created_at,logo_url,description}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/shops/{id}` | operator + `shop.view` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count,logo_url,description}` | `1005` 无权限 / `1006` 店铺不存在 |
 | `POST /operator/shops/{id}/freeze` | operator + `shop.freeze` | `data:{status:"frozen"}` | `1005` 无权限 / `1006` 店铺不存在 |
 | `POST /operator/shops/{id}/unfreeze` | operator + `shop.unfreeze` | `data:{status:"active"}` | `1005` 无权限 / `1006` 店铺不存在 |
 
 - 状态：`active` / `frozen`，空串或缺省 = 全部
 - 分页规则和入驻申请列表一致：`page >= 1`，`page_size` 夹在 1–100
 - `shop.view` / `shop.freeze` / `shop.unfreeze` 目前只种给 super_admin 的 `*`；reviewer 还没有，访问会 `1005`
+- 店铺列表 / 详情返回 `logo_url`、`description`（空串 = 未设置）；logo 由商家后续上传
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
@@ -1540,6 +1541,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `GET /merchant/audit-logs`（scope=merchant + 本店 shop_id）
       分页 + action 精确过滤；`detail` 返回 JSON 对象
       验收：运营 10 条 / 商户 10 条互不串；staff1 加 audit.view 后只看本店
+- [x] **5.9.1 运营店铺资料补 logo / 简介** ✅ 2026-12-06
+      `GET /operator/shops`、`GET /operator/shops/{id}` 返回 `logo_url` + `description`
+      验收：邮件测试店 logo / 简介正常；未设置店铺返回空串
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

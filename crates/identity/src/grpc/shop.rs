@@ -26,7 +26,11 @@ pub async fn list_shops(
     match result {
         Ok(page) => Ok(Response::new(ListShopsResponse {
             status: Some(ok_status()),
-            shops: page.items.into_iter().map(to_proto_shop).collect(),
+            shops: page
+                .items
+                .into_iter()
+                .map(|shop| to_proto_shop(grpc, shop))
+                .collect(),
             total: page.total,
             page: page.page,
             page_size: page.page_size,
@@ -69,6 +73,8 @@ pub async fn get_shop(
                     .map(|owner| owner.email.clone())
                     .unwrap_or_default(),
                 merchant_count: detail.merchant_count,
+                logo_url: shop::logo_url(grpc.media.as_ref(), detail.shop.logo_key.as_deref()),
+                description: detail.shop.description.unwrap_or_default(),
             }),
         })),
         Err(err) => match to_business_status(&err) {
@@ -223,12 +229,14 @@ fn to_merchant_shop(grpc: &IdentityState, model: Model) -> ProtoMerchantShopDeta
     }
 }
 
-fn to_proto_shop(model: Model) -> ShopSummary {
+fn to_proto_shop(grpc: &IdentityState, model: Model) -> ShopSummary {
     ShopSummary {
         id: model.id.to_string(),
         name: model.name,
         status: shop_status_label(model.status).to_owned(),
         created_at: model.created_at.to_rfc3339(),
+        logo_url: shop::logo_url(grpc.media.as_ref(), model.logo_key.as_deref()),
+        description: model.description.unwrap_or_default(),
     }
 }
 

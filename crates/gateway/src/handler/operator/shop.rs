@@ -29,6 +29,8 @@ pub struct ShopReply {
     pub name: String,
     pub status: String,
     pub created_at: String,
+    pub logo_url: String,
+    pub description: String,
 }
 
 /// 运营看全部店铺；分页进 `meta`（§5）。
@@ -76,6 +78,8 @@ pub async fn list_shops(
                 name: shop.name,
                 status: shop.status,
                 created_at: shop.created_at,
+                logo_url: shop.logo_url,
+                description: shop.description,
             })
             .collect(),
         meta,
@@ -100,6 +104,8 @@ pub struct ShopDetailReply {
     pub owner_username: String,
     pub owner_email: String,
     pub merchant_count: u64,
+    pub logo_url: String,
+    pub description: String,
 }
 
 /// 店铺详情：店主账号 + 商户数量。
@@ -137,6 +143,8 @@ pub async fn get_shop(
         owner_username: shop.owner_username,
         owner_email: shop.owner_email,
         merchant_count: shop.merchant_count,
+        logo_url: shop.logo_url,
+        description: shop.description,
     }))
 }
 
