@@ -10,7 +10,7 @@ use crate::{
 /// 用 token 里的商户 id 查身份服务，拿店铺 id。
 ///
 /// 店铺 id 只从 token 推导，不从请求体 / 查询参数读（§9.1）。
-pub(super) async fn fetch_shop_id(
+pub async fn fetch_shop_id(
     state: &GatewayState,
     current: &CurrentUser,
 ) -> Result<Result<String, BusinessStatus>, ApiError> {
@@ -38,7 +38,7 @@ pub(super) async fn fetch_shop_id(
     Ok(Ok(merchant.shop_id))
 }
 
-pub(super) fn attach_merchant_metadata<T>(
+pub fn attach_merchant_metadata<T>(
     request: &mut tonic::Request<T>,
     shop_id: &str,
     merchant_id: &str,

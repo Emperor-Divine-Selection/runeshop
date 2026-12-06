@@ -15,7 +15,7 @@ use crate::service::category::{
 };
 use crate::state::CatalogState;
 
-pub(super) async fn list_categories(
+pub async fn list_categories(
     state: &CatalogState,
     request: Request<ListCategoriesRequest>,
 ) -> Result<Response<ListCategoriesResponse>, Status> {
@@ -37,7 +37,7 @@ pub(super) async fn list_categories(
     }
 }
 
-pub(super) async fn create_category(
+pub async fn create_category(
     state: &CatalogState,
     request: Request<CreateCategoryRequest>,
 ) -> Result<Response<CreateCategoryResponse>, Status> {
@@ -67,7 +67,7 @@ pub(super) async fn create_category(
     }
 }
 
-pub(super) async fn update_category(
+pub async fn update_category(
     state: &CatalogState,
     request: Request<UpdateCategoryRequest>,
 ) -> Result<Response<UpdateCategoryResponse>, Status> {
@@ -97,7 +97,7 @@ pub(super) async fn update_category(
     }
 }
 
-pub(super) async fn move_category(
+pub async fn move_category(
     state: &CatalogState,
     request: Request<MoveCategoryRequest>,
 ) -> Result<Response<MoveCategoryResponse>, Status> {
@@ -121,7 +121,7 @@ pub(super) async fn move_category(
     }
 }
 
-pub(super) async fn set_category_status(
+pub async fn set_category_status(
     state: &CatalogState,
     request: Request<SetCategoryStatusRequest>,
 ) -> Result<Response<SetCategoryStatusResponse>, Status> {
@@ -144,7 +144,7 @@ pub(super) async fn set_category_status(
     }
 }
 
-pub(super) async fn delete_category(
+pub async fn delete_category(
     state: &CatalogState,
     request: Request<DeleteCategoryRequest>,
 ) -> Result<Response<DeleteCategoryResponse>, Status> {
@@ -164,7 +164,7 @@ pub(super) async fn delete_category(
     }
 }
 
-pub(super) async fn list_merchant_categories(
+pub async fn list_merchant_categories(
     state: &CatalogState,
     _request: Request<ListMerchantCategoriesRequest>,
 ) -> Result<Response<ListMerchantCategoriesResponse>, Status> {

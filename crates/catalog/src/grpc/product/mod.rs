@@ -1,7 +1,7 @@
 mod mapping;
 mod public;
 
-pub(super) use public::{get_public_product, list_public_products};
+pub use public::{get_public_product, list_public_products};
 
 use tonic::{Request, Response, Status};
 
@@ -31,7 +31,7 @@ use crate::service::product::{
 use crate::state::CatalogState;
 use mapping::to_product_detail;
 
-pub(super) async fn create_product(
+pub async fn create_product(
     state: &CatalogState,
     request: Request<CreateProductRequest>,
 ) -> Result<Response<CreateProductResponse>, Status> {
@@ -89,7 +89,7 @@ pub(super) async fn create_product(
     }
 }
 
-pub(super) async fn update_merchant_product(
+pub async fn update_merchant_product(
     state: &CatalogState,
     request: Request<UpdateMerchantProductRequest>,
 ) -> Result<Response<UpdateMerchantProductResponse>, Status> {
@@ -128,7 +128,7 @@ pub(super) async fn update_merchant_product(
     }
 }
 
-pub(super) async fn replace_product_attributes(
+pub async fn replace_product_attributes(
     state: &CatalogState,
     request: Request<ReplaceProductAttributesRequest>,
 ) -> Result<Response<ReplaceProductAttributesResponse>, Status> {
@@ -163,7 +163,7 @@ pub(super) async fn replace_product_attributes(
     }
 }
 
-pub(super) async fn replace_product_images(
+pub async fn replace_product_images(
     state: &CatalogState,
     request: Request<ReplaceProductImagesRequest>,
 ) -> Result<Response<ReplaceProductImagesResponse>, Status> {
@@ -199,7 +199,7 @@ pub(super) async fn replace_product_images(
     }
 }
 
-pub(super) async fn add_product_sku(
+pub async fn add_product_sku(
     state: &CatalogState,
     request: Request<AddProductSkuRequest>,
 ) -> Result<Response<AddProductSkuResponse>, Status> {
@@ -238,7 +238,7 @@ pub(super) async fn add_product_sku(
     }
 }
 
-pub(super) async fn update_product_sku(
+pub async fn update_product_sku(
     state: &CatalogState,
     request: Request<UpdateProductSkuRequest>,
 ) -> Result<Response<UpdateProductSkuResponse>, Status> {
@@ -275,7 +275,7 @@ pub(super) async fn update_product_sku(
     }
 }
 
-pub(super) async fn update_product_sku_price(
+pub async fn update_product_sku_price(
     state: &CatalogState,
     request: Request<UpdateProductSkuPriceRequest>,
 ) -> Result<Response<UpdateProductSkuPriceResponse>, Status> {
@@ -312,7 +312,7 @@ pub(super) async fn update_product_sku_price(
     }
 }
 
-pub(super) async fn delete_product_sku(
+pub async fn delete_product_sku(
     state: &CatalogState,
     request: Request<DeleteProductSkuRequest>,
 ) -> Result<Response<DeleteProductSkuResponse>, Status> {
@@ -340,7 +340,7 @@ pub(super) async fn delete_product_sku(
     }
 }
 
-pub(super) async fn archive_product(
+pub async fn archive_product(
     state: &CatalogState,
     request: Request<ArchiveProductRequest>,
 ) -> Result<Response<ArchiveProductResponse>, Status> {
@@ -368,7 +368,7 @@ pub(super) async fn archive_product(
     }
 }
 
-pub(super) async fn restore_product(
+pub async fn restore_product(
     state: &CatalogState,
     request: Request<RestoreProductRequest>,
 ) -> Result<Response<RestoreProductResponse>, Status> {
@@ -396,7 +396,7 @@ pub(super) async fn restore_product(
     }
 }
 
-pub(super) async fn list_merchant_products(
+pub async fn list_merchant_products(
     state: &CatalogState,
     request: Request<ListMerchantProductsRequest>,
 ) -> Result<Response<ListMerchantProductsResponse>, Status> {
@@ -463,7 +463,7 @@ pub(super) async fn list_merchant_products(
     }
 }
 
-pub(super) async fn get_merchant_product(
+pub async fn get_merchant_product(
     state: &CatalogState,
     request: Request<GetMerchantProductRequest>,
 ) -> Result<Response<GetMerchantProductResponse>, Status> {
@@ -491,7 +491,7 @@ pub(super) async fn get_merchant_product(
     }
 }
 
-pub(super) async fn publish_product(
+pub async fn publish_product(
     state: &CatalogState,
     request: Request<PublishProductRequest>,
 ) -> Result<Response<PublishProductResponse>, Status> {
@@ -520,7 +520,7 @@ pub(super) async fn publish_product(
     }
 }
 
-pub(super) async fn off_shelf_product(
+pub async fn off_shelf_product(
     state: &CatalogState,
     request: Request<OffShelfProductRequest>,
 ) -> Result<Response<OffShelfProductResponse>, Status> {
@@ -549,7 +549,7 @@ pub(super) async fn off_shelf_product(
     }
 }
 
-pub(super) async fn upload_product_image(
+pub async fn upload_product_image(
     state: &CatalogState,
     request: Request<UploadProductImageRequest>,
 ) -> Result<Response<UploadProductImageResponse>, Status> {

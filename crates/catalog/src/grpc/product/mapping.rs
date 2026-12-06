@@ -7,10 +7,7 @@ use crate::grpc::{
 use crate::service::product::{ProductDetail, PublicProductDetail as PublicProductDetailData};
 use media::MediaStore;
 
-pub(super) fn to_product_detail(
-    media: &MediaStore,
-    detail: ProductDetail,
-) -> MerchantProductDetail {
+pub fn to_product_detail(media: &MediaStore, detail: ProductDetail) -> MerchantProductDetail {
     let product = detail.product;
 
     MerchantProductDetail {
@@ -74,7 +71,7 @@ pub(super) fn to_product_detail(
     }
 }
 
-pub(super) fn to_public_product_detail(
+pub fn to_public_product_detail(
     media: &MediaStore,
     detail: PublicProductDetailData,
 ) -> PublicProductDetail {

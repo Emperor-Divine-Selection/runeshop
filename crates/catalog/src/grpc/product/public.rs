@@ -9,7 +9,7 @@ use crate::grpc::{
 use crate::service::product::{self, ListPublicProductsInput};
 use crate::state::CatalogState;
 
-pub(crate) async fn list_public_products(
+pub async fn list_public_products(
     state: &CatalogState,
     request: Request<ListPublicProductsRequest>,
 ) -> Result<Response<ListPublicProductsResponse>, Status> {
@@ -63,7 +63,7 @@ pub(crate) async fn list_public_products(
     }
 }
 
-pub(crate) async fn get_public_product(
+pub async fn get_public_product(
     state: &CatalogState,
     request: Request<GetPublicProductRequest>,
 ) -> Result<Response<GetPublicProductResponse>, Status> {

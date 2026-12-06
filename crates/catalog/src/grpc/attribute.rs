@@ -17,7 +17,7 @@ use crate::service::attribute::{
 };
 use crate::state::CatalogState;
 
-pub(super) async fn list_attributes(
+pub async fn list_attributes(
     state: &CatalogState,
     request: Request<ListAttributesRequest>,
 ) -> Result<Response<ListAttributesResponse>, Status> {
@@ -39,7 +39,7 @@ pub(super) async fn list_attributes(
     }
 }
 
-pub(super) async fn create_attribute(
+pub async fn create_attribute(
     state: &CatalogState,
     request: Request<CreateAttributeRequest>,
 ) -> Result<Response<CreateAttributeResponse>, Status> {
@@ -71,7 +71,7 @@ pub(super) async fn create_attribute(
     }
 }
 
-pub(super) async fn update_attribute(
+pub async fn update_attribute(
     state: &CatalogState,
     request: Request<UpdateAttributeRequest>,
 ) -> Result<Response<UpdateAttributeResponse>, Status> {
@@ -103,7 +103,7 @@ pub(super) async fn update_attribute(
     }
 }
 
-pub(super) async fn delete_attribute(
+pub async fn delete_attribute(
     state: &CatalogState,
     request: Request<DeleteAttributeRequest>,
 ) -> Result<Response<DeleteAttributeResponse>, Status> {
@@ -123,7 +123,7 @@ pub(super) async fn delete_attribute(
     }
 }
 
-pub(super) async fn create_attribute_option(
+pub async fn create_attribute_option(
     state: &CatalogState,
     request: Request<CreateAttributeOptionRequest>,
 ) -> Result<Response<CreateAttributeOptionResponse>, Status> {
@@ -153,7 +153,7 @@ pub(super) async fn create_attribute_option(
     }
 }
 
-pub(super) async fn update_attribute_option(
+pub async fn update_attribute_option(
     state: &CatalogState,
     request: Request<UpdateAttributeOptionRequest>,
 ) -> Result<Response<UpdateAttributeOptionResponse>, Status> {
@@ -183,7 +183,7 @@ pub(super) async fn update_attribute_option(
     }
 }
 
-pub(super) async fn delete_attribute_option(
+pub async fn delete_attribute_option(
     state: &CatalogState,
     request: Request<DeleteAttributeOptionRequest>,
 ) -> Result<Response<DeleteAttributeOptionResponse>, Status> {

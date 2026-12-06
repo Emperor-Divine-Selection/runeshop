@@ -15,7 +15,7 @@ use crate::service::spec::{
 };
 use crate::state::CatalogState;
 
-pub(super) async fn list_spec_groups(
+pub async fn list_spec_groups(
     state: &CatalogState,
     _request: Request<ListSpecGroupsRequest>,
 ) -> Result<Response<ListSpecGroupsResponse>, Status> {
@@ -36,7 +36,7 @@ pub(super) async fn list_spec_groups(
     }
 }
 
-pub(super) async fn create_spec_group(
+pub async fn create_spec_group(
     state: &CatalogState,
     request: Request<CreateSpecGroupRequest>,
 ) -> Result<Response<CreateSpecGroupResponse>, Status> {
@@ -65,7 +65,7 @@ pub(super) async fn create_spec_group(
     }
 }
 
-pub(super) async fn update_spec_group(
+pub async fn update_spec_group(
     state: &CatalogState,
     request: Request<UpdateSpecGroupRequest>,
 ) -> Result<Response<UpdateSpecGroupResponse>, Status> {
@@ -95,7 +95,7 @@ pub(super) async fn update_spec_group(
     }
 }
 
-pub(super) async fn delete_spec_group(
+pub async fn delete_spec_group(
     state: &CatalogState,
     request: Request<DeleteSpecGroupRequest>,
 ) -> Result<Response<DeleteSpecGroupResponse>, Status> {
@@ -115,7 +115,7 @@ pub(super) async fn delete_spec_group(
     }
 }
 
-pub(super) async fn create_spec_value(
+pub async fn create_spec_value(
     state: &CatalogState,
     request: Request<CreateSpecValueRequest>,
 ) -> Result<Response<CreateSpecValueResponse>, Status> {
@@ -145,7 +145,7 @@ pub(super) async fn create_spec_value(
     }
 }
 
-pub(super) async fn update_spec_value(
+pub async fn update_spec_value(
     state: &CatalogState,
     request: Request<UpdateSpecValueRequest>,
 ) -> Result<Response<UpdateSpecValueResponse>, Status> {
@@ -175,7 +175,7 @@ pub(super) async fn update_spec_value(
     }
 }
 
-pub(super) async fn delete_spec_value(
+pub async fn delete_spec_value(
     state: &CatalogState,
     request: Request<DeleteSpecValueRequest>,
 ) -> Result<Response<DeleteSpecValueResponse>, Status> {

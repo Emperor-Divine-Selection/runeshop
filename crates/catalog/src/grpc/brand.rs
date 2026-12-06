@@ -13,7 +13,7 @@ use crate::service::brand::{
 use crate::state::CatalogState;
 use media::MediaStore;
 
-pub(super) async fn list_brands(
+pub async fn list_brands(
     state: &CatalogState,
     request: Request<ListBrandsRequest>,
 ) -> Result<Response<ListBrandsResponse>, Status> {
@@ -48,7 +48,7 @@ pub(super) async fn list_brands(
     }
 }
 
-pub(super) async fn create_brand(
+pub async fn create_brand(
     state: &CatalogState,
     request: Request<CreateBrandRequest>,
 ) -> Result<Response<CreateBrandResponse>, Status> {
@@ -78,7 +78,7 @@ pub(super) async fn create_brand(
     }
 }
 
-pub(super) async fn update_brand(
+pub async fn update_brand(
     state: &CatalogState,
     request: Request<UpdateBrandRequest>,
 ) -> Result<Response<UpdateBrandResponse>, Status> {
@@ -109,7 +109,7 @@ pub(super) async fn update_brand(
     }
 }
 
-pub(super) async fn set_brand_status(
+pub async fn set_brand_status(
     state: &CatalogState,
     request: Request<SetBrandStatusRequest>,
 ) -> Result<Response<SetBrandStatusResponse>, Status> {
@@ -131,7 +131,7 @@ pub(super) async fn set_brand_status(
     }
 }
 
-pub(super) async fn delete_brand(
+pub async fn delete_brand(
     state: &CatalogState,
     request: Request<DeleteBrandRequest>,
 ) -> Result<Response<DeleteBrandResponse>, Status> {
@@ -151,7 +151,7 @@ pub(super) async fn delete_brand(
     }
 }
 
-pub(super) async fn upload_brand_logo(
+pub async fn upload_brand_logo(
     state: &CatalogState,
     request: Request<UploadBrandLogoRequest>,
 ) -> Result<Response<UploadBrandLogoResponse>, Status> {
