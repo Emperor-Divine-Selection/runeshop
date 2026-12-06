@@ -17,13 +17,15 @@ use super::{
     ForceOffShelfProductRequest, ForceOffShelfProductResponse, GetMerchantProductRequest,
     GetMerchantProductResponse, GetOperatorProductRequest, GetOperatorProductResponse,
     ListMerchantProductsRequest, ListMerchantProductsResponse, ListOperatorProductsRequest,
-    ListOperatorProductsResponse, MerchantProductListItem, OffShelfProductRequest,
-    OffShelfProductResponse, OperatorProductListItem, PublishProductRequest,
-    PublishProductResponse, ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
-    ReplaceProductImagesRequest, ReplaceProductImagesResponse, RestoreProductRequest,
-    RestoreProductResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
-    UpdateProductSkuPriceRequest, UpdateProductSkuPriceResponse, UpdateProductSkuRequest,
-    UpdateProductSkuResponse, UploadProductImageRequest, UploadProductImageResponse,
+    ListOperatorProductsResponse, ListProductModerationLogsRequest,
+    ListProductModerationLogsResponse, MerchantProductListItem, OffShelfProductRequest,
+    OffShelfProductResponse, OperatorProductListItem, ProductModerationLogItem,
+    PublishProductRequest, PublishProductResponse, ReplaceProductAttributesRequest,
+    ReplaceProductAttributesResponse, ReplaceProductImagesRequest, ReplaceProductImagesResponse,
+    RestoreProductRequest, RestoreProductResponse, UpdateMerchantProductRequest,
+    UpdateMerchantProductResponse, UpdateProductSkuPriceRequest, UpdateProductSkuPriceResponse,
+    UpdateProductSkuRequest, UpdateProductSkuResponse, UploadProductImageRequest,
+    UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
@@ -633,6 +635,50 @@ pub async fn allow_publish_product(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(AllowPublishProductResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn list_product_moderation_logs(
+    state: &CatalogState,
+    request: Request<ListProductModerationLogsRequest>,
+) -> Result<Response<ListProductModerationLogsResponse>, Status> {
+    let input = request.into_inner();
+
+    let result = product::list_moderation_logs(
+        &state.db,
+        &input.product_id,
+        input.page.max(1) as u32,
+        input.page_size.max(1) as u32,
+    )
+    .await;
+
+    match result {
+        Ok(page) => Ok(Response::new(ListProductModerationLogsResponse {
+            status: Some(ok_status()),
+            logs: page
+                .items
+                .into_iter()
+                .map(|log| ProductModerationLogItem {
+                    id: log.id.to_string(),
+                    product_id: log.product_id.to_string(),
+                    shop_id: log.shop_id.to_string(),
+                    operator_id: log.operator_id.to_string(),
+                    action: log.action,
+                    reason: log.reason.unwrap_or_default(),
+                    created_at: log.created_at.to_rfc3339(),
+                })
+                .collect(),
+            total: page.total,
+            page: page.page,
+            page_size: page.page_size,
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(ListProductModerationLogsResponse {
                 status: Some(status),
                 ..Default::default()
             })),

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     grpc::catalog::{
         AllowPublishProductRequest, ForceOffShelfProductRequest, GetOperatorProductRequest,
-        ListOperatorProductsRequest, MerchantProductDetail,
+        ListOperatorProductsRequest, ListProductModerationLogsRequest, MerchantProductDetail,
     },
     grpc::{GetShopRequest, GetShopsRequest},
     handler::merchant::{ProductDetailReply, to_detail_reply},
@@ -66,6 +66,25 @@ pub struct OperatorProductDetailReply {
 #[derive(Deserialize)]
 pub struct ForceOffShelfBody {
     pub reason: String,
+}
+
+#[derive(Deserialize)]
+pub struct ModerationLogQuery {
+    #[serde(default = "default_page")]
+    pub page: i32,
+    #[serde(default = "default_page_size")]
+    pub page_size: i32,
+}
+
+#[derive(Serialize)]
+pub struct ModerationLogReply {
+    pub id: String,
+    pub product_id: String,
+    pub shop_id: String,
+    pub operator_id: String,
+    pub action: String,
+    pub reason: String,
+    pub created_at: String,
 }
 
 fn default_page() -> i32 {
@@ -220,6 +239,57 @@ pub async fn allow_publish(
         .into_inner();
 
     product_response(&state, reply.status, reply.product).await
+}
+
+pub async fn list_moderation_logs(
+    State(state): State<GatewayState>,
+    Path(product_id): Path<String>,
+    ApiQuery(query): ApiQuery<ModerationLogQuery>,
+) -> Result<Envelope<Vec<ModerationLogReply>>, ApiError> {
+    let reply = state
+        .catalog
+        .clone()
+        .list_product_moderation_logs(tonic::Request::new(ListProductModerationLogsRequest {
+            product_id,
+            page: query.page,
+            page_size: query.page_size,
+        }))
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "商品服务（catalog）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(crate::grpc::BusinessStatus {
+            code: status.code,
+            message: status.message,
+        }));
+    }
+
+    let meta = Meta {
+        total: Some(reply.total),
+        page: Some(reply.page as u64),
+        page_size: Some(reply.page_size as u64),
+    };
+
+    let logs = reply
+        .logs
+        .into_iter()
+        .map(|log| ModerationLogReply {
+            id: log.id,
+            product_id: log.product_id,
+            shop_id: log.shop_id,
+            operator_id: log.operator_id,
+            action: log.action,
+            reason: log.reason,
+            created_at: log.created_at,
+        })
+        .collect();
+
+    Ok(Envelope::ok_with_meta(logs, meta))
 }
 
 async fn product_response(

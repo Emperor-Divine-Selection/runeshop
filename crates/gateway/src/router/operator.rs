@@ -392,6 +392,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             ),
         )
         .route(
+            "/operator/products/{id}/moderation-logs",
+            guarded(
+                get(operator::list_moderation_logs),
+                &state,
+                permission::operator::PRODUCT_VIEW,
+            ),
+        )
+        .route(
             "/operator/products/{id}/allow-publish",
             guarded(
                 post(operator::allow_publish),

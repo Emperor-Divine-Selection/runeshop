@@ -752,6 +752,39 @@ pub async fn allow_publish_product(
     get_operator_product(db, &product_id.to_string()).await
 }
 
+#[derive(Debug)]
+pub struct ModerationLogPage {
+    pub items: Vec<crate::model::product_moderation_logs::Model>,
+    pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+}
+
+pub async fn list_moderation_logs(
+    db: &DatabaseConnection,
+    raw_product_id: &str,
+    page: u32,
+    page_size: u32,
+) -> Result<ModerationLogPage, ServiceError> {
+    let product_id = parse_uuid(raw_product_id, "商品编号")?;
+    let page = page.max(1);
+    let page_size = page_size.clamp(1, 100);
+
+    product::find_by_id(db, product_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let (items, total) =
+        product_moderation::list_page(db, product_id, page as u64, page_size as u64).await?;
+
+    Ok(ModerationLogPage {
+        items,
+        total,
+        page,
+        page_size,
+    })
+}
+
 fn normalize_moderation_reason(raw: &str) -> Result<String, ServiceError> {
     let reason = raw.trim();
     let length = reason.chars().count();

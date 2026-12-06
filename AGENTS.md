@@ -821,6 +821,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | `GET /operator/products/{id}` | operator + `product.view` | 商品详情 + 店铺资料 + 强制下架信息 | `1005` / `1006` |
 | `POST /operator/products/{id}/force-off-shelf` | operator + `product.force_off_shelf` | `{reason}` → 商品详情 | `1003` 原因 2–200 字 / `1006` 不在售或已归档 |
 | `POST /operator/products/{id}/allow-publish` | operator + `product.allow_publish` | 商品详情（仍未上架） | `1006` 没被强制下架 |
+| `GET /operator/products/{id}/moderation-logs?page=&page_size=` | operator + `product.view` | `data:[{id,product_id,shop_id,operator_id,action,reason,created_at}]` + `meta` | `1005` / `1006` |
 
 - 强制下架：`status = off_shelf`，写 `forced_off_shelf_at / by / reason`
 - 商家上架时检查强制标记：命中返回 `1006 商品已被运营强制下架`
@@ -1570,6 +1571,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `products` 加强制下架字段；`product_moderation_logs` 记监管历史
       商家上架检查强制标记；解除后需商家自己上架
       验收：下架后商家上架 1006；解除后可上架；原因太短 1003；auditor 无权限 1005
+- [x] **5.10.1 监管历史查询** ✅ 2026-12-06
+      `GET /operator/products/{id}/moderation-logs`：分页 + 按商品过滤
+      验收：主商品 2 条记录（强制下架 / 解除）；未知商品 1006；auditor 1005
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

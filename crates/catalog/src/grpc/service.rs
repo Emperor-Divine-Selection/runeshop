@@ -17,20 +17,21 @@ use super::{
     ListAttributesRequest, ListAttributesResponse, ListBrandsRequest, ListBrandsResponse,
     ListCategoriesRequest, ListCategoriesResponse, ListMerchantCategoriesRequest,
     ListMerchantCategoriesResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
-    ListOperatorProductsRequest, ListOperatorProductsResponse, ListPublicProductsRequest,
-    ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
-    MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
-    PublishProductResponse, ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
-    ReplaceProductImagesRequest, ReplaceProductImagesResponse, RestoreProductRequest,
-    RestoreProductResponse, SetBrandStatusRequest, SetBrandStatusResponse,
-    SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateAttributeOptionRequest,
-    UpdateAttributeOptionResponse, UpdateAttributeRequest, UpdateAttributeResponse,
-    UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
-    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UpdateProductSkuPriceRequest,
-    UpdateProductSkuPriceResponse, UpdateProductSkuRequest, UpdateProductSkuResponse,
-    UpdateSpecGroupRequest, UpdateSpecGroupResponse, UpdateSpecValueRequest,
-    UpdateSpecValueResponse, UploadBrandLogoRequest, UploadBrandLogoResponse,
-    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
+    ListOperatorProductsRequest, ListOperatorProductsResponse, ListProductModerationLogsRequest,
+    ListProductModerationLogsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
+    ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
+    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
+    ReplaceProductImagesResponse, RestoreProductRequest, RestoreProductResponse,
+    SetBrandStatusRequest, SetBrandStatusResponse, SetCategoryStatusRequest,
+    SetCategoryStatusResponse, UpdateAttributeOptionRequest, UpdateAttributeOptionResponse,
+    UpdateAttributeRequest, UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse,
+    UpdateCategoryRequest, UpdateCategoryResponse, UpdateMerchantProductRequest,
+    UpdateMerchantProductResponse, UpdateProductSkuPriceRequest, UpdateProductSkuPriceResponse,
+    UpdateProductSkuRequest, UpdateProductSkuResponse, UpdateSpecGroupRequest,
+    UpdateSpecGroupResponse, UpdateSpecValueRequest, UpdateSpecValueResponse,
+    UploadBrandLogoRequest, UploadBrandLogoResponse, UploadProductImageRequest,
+    UploadProductImageResponse, catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -161,6 +162,13 @@ impl CatalogService for CatalogState {
         request: Request<AllowPublishProductRequest>,
     ) -> Result<Response<AllowPublishProductResponse>, Status> {
         super::product::allow_publish_product(self, request).await
+    }
+
+    async fn list_product_moderation_logs(
+        &self,
+        request: Request<ListProductModerationLogsRequest>,
+    ) -> Result<Response<ListProductModerationLogsResponse>, Status> {
+        super::product::list_product_moderation_logs(self, request).await
     }
 
     async fn publish_product(

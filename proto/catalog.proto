@@ -30,6 +30,7 @@ service CatalogService {
   rpc GetOperatorProduct(GetOperatorProductRequest) returns (GetOperatorProductResponse);
   rpc ForceOffShelfProduct(ForceOffShelfProductRequest) returns (ForceOffShelfProductResponse);
   rpc AllowPublishProduct(AllowPublishProductRequest) returns (AllowPublishProductResponse);
+  rpc ListProductModerationLogs(ListProductModerationLogsRequest) returns (ListProductModerationLogsResponse);
   rpc ListCategories(ListCategoriesRequest) returns (ListCategoriesResponse);
   rpc ListMerchantCategories(ListMerchantCategoriesRequest) returns (ListMerchantCategoriesResponse);
   rpc CreateCategory(CreateCategoryRequest) returns (CreateCategoryResponse);
@@ -794,4 +795,28 @@ message AllowPublishProductRequest {
 message AllowPublishProductResponse {
   BusinessStatus        status  = 1;
   MerchantProductDetail product = 2;
+}
+
+message ListProductModerationLogsRequest {
+  string product_id = 1;
+  int32  page       = 2;
+  int32  page_size  = 3;
+}
+
+message ProductModerationLogItem {
+  string id          = 1;
+  string product_id  = 2;
+  string shop_id     = 3;
+  string operator_id = 4;
+  string action      = 5;
+  string reason      = 6;
+  string created_at  = 7;
+}
+
+message ListProductModerationLogsResponse {
+  BusinessStatus                 status    = 1;
+  repeated ProductModerationLogItem logs   = 2;
+  uint64                         total     = 3;
+  uint32                         page      = 4;
+  uint32                         page_size = 5;
 }
