@@ -9,10 +9,10 @@ use tonic::metadata::MetadataValue;
 use crate::{
     grpc::catalog::{
         AddProductSkuRequest, CreateProductAttribute, CreateProductImage, CreateProductRequest,
-        CreateProductSku, GetMerchantProductRequest, ListMerchantProductsRequest,
-        MerchantProductDetail, OffShelfProductRequest, PublishProductRequest,
-        ReplaceProductAttributesRequest, ReplaceProductImagesRequest, UpdateMerchantProductRequest,
-        UploadProductImageRequest,
+        CreateProductSku, DeleteProductSkuRequest, GetMerchantProductRequest,
+        ListMerchantProductsRequest, MerchantProductDetail, OffShelfProductRequest,
+        PublishProductRequest, ReplaceProductAttributesRequest, ReplaceProductImagesRequest,
+        UpdateMerchantProductRequest, UpdateProductSkuRequest, UploadProductImageRequest,
     },
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
@@ -730,6 +730,72 @@ pub async fn add_product_sku(
         .catalog
         .clone()
         .add_product_sku(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+#[derive(Deserialize)]
+pub struct UpdateSkuBody {
+    #[serde(default)]
+    pub sku_code: Option<String>,
+    #[serde(default)]
+    pub price_cents: Option<i32>,
+    /// 0 = 清空划线价
+    #[serde(default)]
+    pub original_price_cents: Option<i32>,
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+pub async fn update_product_sku(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(sku_id): Path<String>,
+    ApiJson(body): ApiJson<UpdateSkuBody>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(UpdateProductSkuRequest {
+        sku_id,
+        sku_code: body.sku_code,
+        price_cents: body.price_cents,
+        original_price_cents: body.original_price_cents,
+        sku_status: body.status,
+    });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .update_product_sku(request)
+        .await?
+        .into_inner();
+
+    product_detail_response(reply.status, reply.product)
+}
+
+pub async fn delete_product_sku(
+    State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    Path(sku_id): Path<String>,
+) -> Result<Envelope<ProductDetailReply>, ApiError> {
+    let shop_id = match fetch_shop_id(&state, &current).await? {
+        Ok(shop_id) => shop_id,
+        Err(status) => return Ok(Envelope::business(status)),
+    };
+
+    let mut request = tonic::Request::new(DeleteProductSkuRequest { sku_id });
+    attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+
+    let reply = state
+        .catalog
+        .clone()
+        .delete_product_sku(request)
         .await?
         .into_inner();
 

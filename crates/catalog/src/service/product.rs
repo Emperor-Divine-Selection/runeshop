@@ -68,6 +68,15 @@ pub struct UpdateProductInput {
 }
 
 #[derive(Debug)]
+pub struct UpdateSkuInput {
+    pub sku_code: Option<String>,
+    pub price_cents: Option<i32>,
+    /// `None` = 不修改；`Some(0)` = 清空划线价
+    pub original_price_cents: Option<i32>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug)]
 pub struct ListProductsInput {
     pub status: Option<String>,
     pub page: i32,
@@ -392,6 +401,104 @@ pub async fn add_sku(
     txn.commit().await?;
 
     get_product(db, shop_id, &product_id.to_string()).await
+}
+
+pub async fn update_sku(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_sku_id: &str,
+    input: UpdateSkuInput,
+) -> Result<ProductDetail, ServiceError> {
+    let sku_id = parse_uuid(raw_sku_id, "SKU 编号")?;
+    let sku = product_sku::find_by_id(db, sku_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+    let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    let price_cents = input.price_cents.unwrap_or(sku.price_cents);
+    if price_cents < 0 {
+        return Err(ServiceError::InvalidParams("价格不能为负".to_owned()));
+    }
+
+    let original_price_cents = match input.original_price_cents {
+        Some(0) => None,
+        Some(value) => Some(value),
+        None => sku.original_price_cents,
+    };
+    if let Some(original) = original_price_cents {
+        if original < price_cents {
+            return Err(ServiceError::InvalidParams("划线价不能低于现价".to_owned()));
+        }
+    }
+
+    let sku_code = match input.sku_code {
+        Some(raw) => {
+            let code = normalize_optional(Some(raw));
+            if let Some(code) = &code {
+                if code.chars().count() > MAX_SKU_CODE_CHARS {
+                    return Err(ServiceError::InvalidParams(format!(
+                        "SKU 编码不能超过 {MAX_SKU_CODE_CHARS} 个字符"
+                    )));
+                }
+                let existing = product_sku::find_by_product(db, product.id, None).await?;
+                if existing.iter().any(|item| {
+                    item.id != sku_id && item.sku_code.as_deref() == Some(code.as_str())
+                }) {
+                    return Err(ServiceError::InvalidParams("SKU 编码重复".to_owned()));
+                }
+            }
+            code
+        }
+        None => sku.sku_code.clone(),
+    };
+
+    let status = match input.status {
+        Some(raw) => match raw.as_str() {
+            "on_sale" => SkuStatus::OnSale,
+            "off_shelf" => SkuStatus::OffShelf,
+            _ => {
+                return Err(ServiceError::InvalidParams("SKU 状态值不正确".to_owned()));
+            }
+        },
+        None => sku.status.clone(),
+    };
+
+    product_sku::update_fields(
+        db,
+        sku_id,
+        sku_code,
+        price_cents,
+        original_price_cents,
+        status,
+    )
+    .await?
+    .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+
+    get_product(db, shop_id, &product.id.to_string()).await
+}
+
+pub async fn delete_sku(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    raw_sku_id: &str,
+) -> Result<ProductDetail, ServiceError> {
+    let sku_id = parse_uuid(raw_sku_id, "SKU 编号")?;
+    let sku = product_sku::find_by_id(db, sku_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
+    let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
+
+    if product_sku::count_by_product(db, product.id).await? <= 1 {
+        return Err(ServiceError::StateChanged("至少保留一个 SKU".to_owned()));
+    }
+
+    product_sku::delete(db, sku_id).await?;
+
+    get_product(db, shop_id, &product.id.to_string()).await
 }
 
 pub async fn replace_images(

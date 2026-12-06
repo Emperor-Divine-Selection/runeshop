@@ -11,18 +11,19 @@ use super::common::{
 };
 use super::{
     AddProductSkuRequest, AddProductSkuResponse, CreateProductAttribute, CreateProductImage,
-    CreateProductRequest, CreateProductResponse, CreateProductSku, GetMerchantProductRequest,
-    GetMerchantProductResponse, ListMerchantProductsRequest, ListMerchantProductsResponse,
-    MerchantProductListItem, OffShelfProductRequest, OffShelfProductResponse,
-    PublishProductRequest, PublishProductResponse, ReplaceProductAttributesRequest,
-    ReplaceProductAttributesResponse, ReplaceProductImagesRequest, ReplaceProductImagesResponse,
-    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UploadProductImageRequest,
+    CreateProductRequest, CreateProductResponse, CreateProductSku, DeleteProductSkuRequest,
+    DeleteProductSkuResponse, GetMerchantProductRequest, GetMerchantProductResponse,
+    ListMerchantProductsRequest, ListMerchantProductsResponse, MerchantProductListItem,
+    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
+    ReplaceProductImagesResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
+    UpdateProductSkuRequest, UpdateProductSkuResponse, UploadProductImageRequest,
     UploadProductImageResponse,
 };
 use crate::service::cover;
 use crate::service::product::{
     self, CreateProductAttributeInput, CreateProductImageInput, CreateProductInput,
-    CreateProductSkuInput, ListProductsInput, UpdateProductInput,
+    CreateProductSkuInput, ListProductsInput, UpdateProductInput, UpdateSkuInput,
 };
 use crate::state::CatalogState;
 use mapping::to_product_detail;
@@ -226,6 +227,73 @@ pub(super) async fn add_product_sku(
         })),
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(AddProductSkuResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn update_product_sku(
+    state: &CatalogState,
+    request: Request<UpdateProductSkuRequest>,
+) -> Result<Response<UpdateProductSkuResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "编辑 SKU");
+
+    let result = product::update_sku(
+        &state.db,
+        shop_id,
+        &input.sku_id,
+        UpdateSkuInput {
+            sku_code: input.sku_code,
+            price_cents: input.price_cents,
+            original_price_cents: input.original_price_cents,
+            status: input.sku_status,
+        },
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(UpdateProductSkuResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateProductSkuResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub(super) async fn delete_product_sku(
+    state: &CatalogState,
+    request: Request<DeleteProductSkuRequest>,
+) -> Result<Response<DeleteProductSkuResponse>, Status> {
+    let metadata = request.metadata();
+    let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
+    let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+
+    let input = request.into_inner();
+    tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "删除 SKU");
+
+    let result = product::delete_sku(&state.db, shop_id, &input.sku_id).await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(DeleteProductSkuResponse {
+            status: Some(ok_status()),
+            product: Some(to_product_detail(state.media.as_ref(), detail)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(DeleteProductSkuResponse {
                 status: Some(status),
                 ..Default::default()
             })),

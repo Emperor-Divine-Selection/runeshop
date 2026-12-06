@@ -1,7 +1,8 @@
 use sea_orm::ActiveValue::Set;
+use sea_orm::sea_query::{Expr, ExprTrait};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, EntityTrait, FromQueryResult, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ActiveEnum, ColumnTrait, ConnectionTrait, EntityTrait, FromQueryResult, PaginatorTrait,
+    QueryFilter, QueryOrder, QuerySelect,
 };
 use uuid::Uuid;
 
@@ -55,6 +56,42 @@ pub async fn count_by_product<C: ConnectionTrait>(
         .filter(Column::ProductId.eq(product_id))
         .count(db)
         .await?)
+}
+
+pub async fn find_by_id<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Model>, StoreError> {
+    Ok(ProductSkus::find_by_id(id).one(db).await?)
+}
+
+pub async fn update_fields<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    sku_code: Option<String>,
+    price_cents: i32,
+    original_price_cents: Option<i32>,
+    status: SkuStatus,
+) -> Result<Option<Model>, StoreError> {
+    let rows = ProductSkus::update_many()
+        .col_expr(Column::SkuCode, Expr::value(sku_code))
+        .col_expr(Column::PriceCents, Expr::value(price_cents))
+        .col_expr(
+            Column::OriginalPriceCents,
+            Expr::value(original_price_cents),
+        )
+        .col_expr(Column::Status, Expr::value(status.to_value()))
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(db)
+        .await?;
+
+    Ok(rows.into_iter().next())
+}
+
+pub async fn delete<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<bool, StoreError> {
+    let result = ProductSkus::delete_many()
+        .filter(Column::Id.eq(id))
+        .exec(db)
+        .await?;
+
+    Ok(result.rows_affected > 0)
 }
 
 #[derive(Debug, FromQueryResult)]

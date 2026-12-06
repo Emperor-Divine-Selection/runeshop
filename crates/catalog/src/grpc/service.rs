@@ -8,23 +8,25 @@ use super::{
     CreateSpecValueRequest, CreateSpecValueResponse, DeleteAttributeOptionRequest,
     DeleteAttributeOptionResponse, DeleteAttributeRequest, DeleteAttributeResponse,
     DeleteBrandRequest, DeleteBrandResponse, DeleteCategoryRequest, DeleteCategoryResponse,
-    DeleteSpecGroupRequest, DeleteSpecGroupResponse, DeleteSpecValueRequest,
-    DeleteSpecValueResponse, GetMerchantProductRequest, GetMerchantProductResponse,
-    GetPublicProductRequest, GetPublicProductResponse, ListAttributesRequest,
-    ListAttributesResponse, ListBrandsRequest, ListBrandsResponse, ListCategoriesRequest,
-    ListCategoriesResponse, ListMerchantCategoriesRequest, ListMerchantCategoriesResponse,
-    ListMerchantProductsRequest, ListMerchantProductsResponse, ListPublicProductsRequest,
-    ListPublicProductsResponse, ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest,
-    MoveCategoryResponse, OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest,
-    PublishProductResponse, ReplaceProductAttributesRequest, ReplaceProductAttributesResponse,
-    ReplaceProductImagesRequest, ReplaceProductImagesResponse, SetBrandStatusRequest,
-    SetBrandStatusResponse, SetCategoryStatusRequest, SetCategoryStatusResponse,
-    UpdateAttributeOptionRequest, UpdateAttributeOptionResponse, UpdateAttributeRequest,
-    UpdateAttributeResponse, UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest,
-    UpdateCategoryResponse, UpdateMerchantProductRequest, UpdateMerchantProductResponse,
-    UpdateSpecGroupRequest, UpdateSpecGroupResponse, UpdateSpecValueRequest,
-    UpdateSpecValueResponse, UploadBrandLogoRequest, UploadBrandLogoResponse,
-    UploadProductImageRequest, UploadProductImageResponse, catalog_service_server::CatalogService,
+    DeleteProductSkuRequest, DeleteProductSkuResponse, DeleteSpecGroupRequest,
+    DeleteSpecGroupResponse, DeleteSpecValueRequest, DeleteSpecValueResponse,
+    GetMerchantProductRequest, GetMerchantProductResponse, GetPublicProductRequest,
+    GetPublicProductResponse, ListAttributesRequest, ListAttributesResponse, ListBrandsRequest,
+    ListBrandsResponse, ListCategoriesRequest, ListCategoriesResponse,
+    ListMerchantCategoriesRequest, ListMerchantCategoriesResponse, ListMerchantProductsRequest,
+    ListMerchantProductsResponse, ListPublicProductsRequest, ListPublicProductsResponse,
+    ListSpecGroupsRequest, ListSpecGroupsResponse, MoveCategoryRequest, MoveCategoryResponse,
+    OffShelfProductRequest, OffShelfProductResponse, PublishProductRequest, PublishProductResponse,
+    ReplaceProductAttributesRequest, ReplaceProductAttributesResponse, ReplaceProductImagesRequest,
+    ReplaceProductImagesResponse, SetBrandStatusRequest, SetBrandStatusResponse,
+    SetCategoryStatusRequest, SetCategoryStatusResponse, UpdateAttributeOptionRequest,
+    UpdateAttributeOptionResponse, UpdateAttributeRequest, UpdateAttributeResponse,
+    UpdateBrandRequest, UpdateBrandResponse, UpdateCategoryRequest, UpdateCategoryResponse,
+    UpdateMerchantProductRequest, UpdateMerchantProductResponse, UpdateProductSkuRequest,
+    UpdateProductSkuResponse, UpdateSpecGroupRequest, UpdateSpecGroupResponse,
+    UpdateSpecValueRequest, UpdateSpecValueResponse, UploadBrandLogoRequest,
+    UploadBrandLogoResponse, UploadProductImageRequest, UploadProductImageResponse,
+    catalog_service_server::CatalogService,
 };
 use crate::state::CatalogState;
 
@@ -64,6 +66,20 @@ impl CatalogService for CatalogState {
         request: Request<AddProductSkuRequest>,
     ) -> Result<Response<AddProductSkuResponse>, Status> {
         super::product::add_product_sku(self, request).await
+    }
+
+    async fn update_product_sku(
+        &self,
+        request: Request<UpdateProductSkuRequest>,
+    ) -> Result<Response<UpdateProductSkuResponse>, Status> {
+        super::product::update_product_sku(self, request).await
+    }
+
+    async fn delete_product_sku(
+        &self,
+        request: Request<DeleteProductSkuRequest>,
+    ) -> Result<Response<DeleteProductSkuResponse>, Status> {
+        super::product::delete_product_sku(self, request).await
     }
 
     async fn list_merchant_products(
