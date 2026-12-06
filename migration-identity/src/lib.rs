@@ -20,6 +20,7 @@ mod m20261206_120000_add_profile_to_shops;
 mod m20261206_130000_rename_role_code_and_reviewer;
 mod m20261206_150000_create_permissions;
 mod m20261206_160000_add_shop_roles;
+mod m20261206_170000_create_audit_logs;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -43,6 +44,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261206_130000_rename_role_code_and_reviewer::Migration),
             Box::new(m20261206_150000_create_permissions::Migration),
             Box::new(m20261206_160000_add_shop_roles::Migration),
+            Box::new(m20261206_170000_create_audit_logs::Migration),
         ]
     }
 }

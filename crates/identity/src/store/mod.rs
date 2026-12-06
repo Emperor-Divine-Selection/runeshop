@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod customer;
 pub mod error;
 pub mod login_audit;

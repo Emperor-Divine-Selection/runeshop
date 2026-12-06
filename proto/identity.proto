@@ -76,6 +76,9 @@ service IdentityService {
   // 权限目录 / 角色组（管理界面用；权限码本身仍由路由常量引用）
   rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
   rpc ListOperatorRoles(ListOperatorRolesRequest) returns (ListOperatorRolesResponse);
+  rpc CreateOperatorRole(CreateOperatorRoleRequest) returns (CreateOperatorRoleResponse);
+  rpc UpdateOperatorRole(UpdateOperatorRoleRequest) returns (UpdateOperatorRoleResponse);
+  rpc DeleteOperatorRole(DeleteOperatorRoleRequest) returns (DeleteOperatorRoleResponse);
 
   // 资料更新：user_id 只能由 gateway 从 token 填（§9.1）
   rpc UpdateCustomerProfile(UpdateCustomerProfileRequest) returns (UpdateCustomerProfileResponse);
@@ -484,6 +487,40 @@ message OperatorRoleItem {
 message ListOperatorRolesResponse {
   BusinessStatus           status = 1;
   repeated OperatorRoleItem roles  = 2;
+}
+
+// actor_id 只能由 gateway 从 token 填充（IDOR，§9.1）
+message CreateOperatorRoleRequest {
+  string          actor_id    = 1;
+  string          name        = 2;
+  repeated string permissions = 3;
+}
+
+message CreateOperatorRoleResponse {
+  BusinessStatus   status = 1;
+  OperatorRoleItem role   = 2;
+}
+
+message UpdateOperatorRoleRequest {
+  string          role_id            = 1;
+  string          actor_id           = 2;
+  optional string name               = 3;
+  bool            update_permissions = 4;
+  repeated string permissions        = 5;
+}
+
+message UpdateOperatorRoleResponse {
+  BusinessStatus   status = 1;
+  OperatorRoleItem role   = 2;
+}
+
+message DeleteOperatorRoleRequest {
+  string role_id  = 1;
+  string actor_id = 2;
+}
+
+message DeleteOperatorRoleResponse {
+  BusinessStatus status = 1;
 }
 
 // shop_id 只能由 gateway 从 token 推导后填充（IDOR，§9.1）

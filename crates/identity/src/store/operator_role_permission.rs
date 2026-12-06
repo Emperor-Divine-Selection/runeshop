@@ -1,7 +1,8 @@
+use sea_orm::ActiveValue::Set;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use uuid::Uuid;
 
-use crate::model::operator_role_permissions::Column;
+use crate::model::operator_role_permissions::{ActiveModel, Column};
 use crate::model::prelude::OperatorRolePermissions;
 use crate::store::error::StoreError;
 
@@ -30,4 +31,36 @@ pub async fn find_by_role_ids<C: ConnectionTrait>(
         .filter(Column::RoleId.is_in(role_ids.iter().copied()))
         .all(db)
         .await?)
+}
+
+pub async fn delete_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<(), StoreError> {
+    OperatorRolePermissions::delete_many()
+        .filter(Column::RoleId.eq(role_id))
+        .exec(db)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn insert_many<C: ConnectionTrait>(
+    db: &C,
+    role_id: Uuid,
+    permissions: &[String],
+) -> Result<(), StoreError> {
+    if permissions.is_empty() {
+        return Ok(());
+    }
+
+    let models = permissions
+        .iter()
+        .map(|permission| ActiveModel {
+            role_id: Set(role_id),
+            permission: Set(permission.clone()),
+        })
+        .collect::<Vec<_>>();
+
+    OperatorRolePermissions::insert_many(models)
+        .exec(db)
+        .await?;
+    Ok(())
 }

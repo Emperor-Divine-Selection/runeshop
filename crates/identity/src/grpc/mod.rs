@@ -119,6 +119,27 @@ impl identity_service_server::IdentityService for IdentityState {
         role::list_operator_roles(self, request).await
     }
 
+    async fn create_operator_role(
+        &self,
+        request: Request<CreateOperatorRoleRequest>,
+    ) -> Result<Response<CreateOperatorRoleResponse>, Status> {
+        role::create_operator_role(self, request).await
+    }
+
+    async fn update_operator_role(
+        &self,
+        request: Request<UpdateOperatorRoleRequest>,
+    ) -> Result<Response<UpdateOperatorRoleResponse>, Status> {
+        role::update_operator_role(self, request).await
+    }
+
+    async fn delete_operator_role(
+        &self,
+        request: Request<DeleteOperatorRoleRequest>,
+    ) -> Result<Response<DeleteOperatorRoleResponse>, Status> {
+        role::delete_operator_role(self, request).await
+    }
+
     async fn update_customer_profile(
         &self,
         request: Request<UpdateCustomerProfileRequest>,

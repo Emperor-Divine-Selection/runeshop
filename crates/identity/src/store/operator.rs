@@ -1,6 +1,8 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
-use sea_orm::{ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
+};
 use uuid::Uuid;
 
 use crate::model::operators::{ActiveModel, Column, Model};
@@ -46,6 +48,13 @@ pub async fn find_by_username<C: ConnectionTrait>(
 /// 引导超管用：只要有一行就说明已经初始化过。
 pub async fn find_any<C: ConnectionTrait>(db: &C) -> Result<Option<Model>, StoreError> {
     Ok(Operators::find().one(db).await?)
+}
+
+pub async fn count_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<u64, StoreError> {
+    Ok(Operators::find()
+        .filter(Column::RoleId.eq(role_id))
+        .count(db)
+        .await?)
 }
 
 pub async fn update_nickname<C: ConnectionTrait>(

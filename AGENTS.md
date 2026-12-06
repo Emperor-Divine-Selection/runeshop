@@ -617,7 +617,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 - 冻结后：商户登录 / `GetMerchant` 返回 `1002`；商品创建等权限路由通过 `GetMerchant` 一并被拦
 - 头像、改密码等纯账号操作暂不检查店铺状态
 
-### 运营端角色组（只读，2026-12-06 补）
+### 运营端角色组（2026-12-06 补）
 
 权限：operator + `operator.role.manage`（目前只有 super_admin 的 `*`；reviewer 会 `1005`）。
 
@@ -625,10 +625,17 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 |---|---|---|---|
 | `GET /operator/permissions` | operator + `operator.role.manage` | `data:[{code,label,group_name,sort_order,assignable}]` | `1002` / `1005` |
 | `GET /operator/roles` | operator + `operator.role.manage` | `data:[{id,code,name,is_protected,permissions,created_at,updated_at}]` | `1002` / `1005` |
+| `POST /operator/roles` | operator + `operator.role.manage` | `{name, permissions[]}` → 角色组 | `1003` 名称 / 权限不合法 / `1004` 重名 / `1005` |
+| `PATCH /operator/roles/{id}` | operator + `operator.role.manage` | `{name?, permissions?}` → 角色组 | `1003` / `1004` / `1006` 受保护或不存在 |
+| `DELETE /operator/roles/{id}` | operator + `operator.role.manage` | `200 + code:0` | `1006` 受保护 / 还有账号 / 不存在 |
 
 - 权限目录从 `identity_db.permissions` 读（`scope = operator`，38 条）
 - 受保护角色返回 `permissions: ["*"]`；`reviewer` 返回真实权限码
 - 角色列表一次批量查权限，避免 N+1
+- 自建组保存权限时校验：码存在、scope 对齐、`assignable = true`
+- 受保护组不能改 / 删；组里还有运营账号不能删
+- 建组 / 改组 / 删组与 `audit_logs` 在**同一个事务**写入
+  （`operator.role.created` / `.updated` / `.deleted`，带操作者、IP、UA、新旧权限）
 
 ### 商家端店铺资料（2026-12-06 补）
 
@@ -980,7 +987,7 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 
 | 库 | 表 |
 |---|---|
-| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`login_audits`、`outbox_events` |
+| `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`permissions`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`audit_logs`、`login_audits`、`outbox_events` |
 | `catalog_db` | `categories`、`brands`、`products`、`product_images`、`spec_groups`、`spec_values`、`product_skus`、`sku_spec_values`、`attribute_definitions`、`attribute_options`、`product_attribute_values`、`shop_visibility` |
 | `order_db` | `orders`、`order_items`、**`product_inventory`** |
 
@@ -1412,6 +1419,11 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `GET /operator/permissions`：从 DB 读运营权限目录
       `GET /operator/roles`：角色组 + 权限，受保护组返回 `["*"]`
       验收：super_admin 38 条权限 / 2 个角色；reviewer 访问 `1005`
+- [x] **5.8.2 运营端角色组写接口 + 审计** ✅ 2026-12-06
+      `POST/PATCH/DELETE /operator/roles`；权限校验 / 受保护角色 / 有账号不能删
+      `audit_logs` 表：操作者、动作、目标、新旧权限、IP、UA
+      验收：建组 / 改权限 / 删组成功；非可分配权限 1003；重名 1004；
+            受保护组 1006；reviewer 1005；审计 3 条记录正确
 - [ ] **5.8 商户员工 / 权限** ← 当前：邀请 / 列表 / 改角色 / 停用
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）

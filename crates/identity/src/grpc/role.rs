@@ -1,10 +1,14 @@
 use tonic::{Request, Response, Status};
+use uuid::Uuid;
 
-use crate::service::role;
+use crate::model::operator_roles::Model as RoleModel;
+use crate::service::role::{self, AuditContext, CreateOperatorRoleInput, UpdateOperatorRoleInput};
 
 use super::{
-    IdentityState, ListOperatorRolesRequest, ListOperatorRolesResponse, OperatorRoleItem,
-    ok_status, to_business_status, to_transport_status,
+    CreateOperatorRoleRequest, CreateOperatorRoleResponse, DeleteOperatorRoleRequest,
+    DeleteOperatorRoleResponse, IdentityState, ListOperatorRolesRequest, ListOperatorRolesResponse,
+    OperatorRoleItem, UpdateOperatorRoleRequest, UpdateOperatorRoleResponse, ok_status,
+    to_business_status, to_transport_status,
 };
 
 pub async fn list_operator_roles(
@@ -16,15 +20,7 @@ pub async fn list_operator_roles(
             status: Some(ok_status()),
             roles: rows
                 .into_iter()
-                .map(|detail| OperatorRoleItem {
-                    id: detail.role.id.to_string(),
-                    code: detail.role.code,
-                    name: detail.role.name,
-                    is_protected: detail.role.is_protected,
-                    permissions: detail.permissions,
-                    created_at: detail.role.created_at.to_rfc3339(),
-                    updated_at: detail.role.updated_at.to_rfc3339(),
-                })
+                .map(|detail| to_role_item(detail.role, detail.permissions))
                 .collect(),
         })),
         Err(err) => match to_business_status(&err) {
@@ -34,5 +30,132 @@ pub async fn list_operator_roles(
             })),
             None => Err(to_transport_status(err)),
         },
+    }
+}
+
+pub async fn create_operator_role(
+    grpc: &IdentityState,
+    request: Request<CreateOperatorRoleRequest>,
+) -> Result<Response<CreateOperatorRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = role::create_operator_role(
+        &grpc.db,
+        CreateOperatorRoleInput {
+            name: input.name,
+            permissions: input.permissions,
+        },
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(CreateOperatorRoleResponse {
+            status: Some(ok_status()),
+            role: Some(to_role_item(detail.role, detail.permissions)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(CreateOperatorRoleResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn update_operator_role(
+    grpc: &IdentityState,
+    request: Request<UpdateOperatorRoleRequest>,
+) -> Result<Response<UpdateOperatorRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let permissions = if input.update_permissions {
+        Some(input.permissions)
+    } else {
+        None
+    };
+
+    let result = role::update_operator_role(
+        &grpc.db,
+        &input.role_id,
+        UpdateOperatorRoleInput {
+            name: input.name,
+            permissions,
+        },
+        &audit_ctx,
+    )
+    .await;
+
+    match result {
+        Ok(detail) => Ok(Response::new(UpdateOperatorRoleResponse {
+            status: Some(ok_status()),
+            role: Some(to_role_item(detail.role, detail.permissions)),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(UpdateOperatorRoleResponse {
+                status: Some(status),
+                ..Default::default()
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn delete_operator_role(
+    grpc: &IdentityState,
+    request: Request<DeleteOperatorRoleRequest>,
+) -> Result<Response<DeleteOperatorRoleResponse>, Status> {
+    let ip = super::client_ip(request.metadata());
+    let user_agent = super::user_agent(request.metadata());
+    let input = request.into_inner();
+    let audit_ctx = AuditContext {
+        actor_id: parse_uuid(&input.actor_id, "操作者编号")?,
+        ip,
+        user_agent,
+    };
+
+    let result = role::delete_operator_role(&grpc.db, &input.role_id, &audit_ctx).await;
+
+    match result {
+        Ok(()) => Ok(Response::new(DeleteOperatorRoleResponse {
+            status: Some(ok_status()),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(DeleteOperatorRoleResponse {
+                status: Some(status),
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, Status> {
+    Uuid::parse_str(raw).map_err(|_| Status::invalid_argument(format!("{label}格式不正确")))
+}
+
+fn to_role_item(role: RoleModel, permissions: Vec<String>) -> OperatorRoleItem {
+    OperatorRoleItem {
+        id: role.id.to_string(),
+        code: role.code,
+        name: role.name,
+        is_protected: role.is_protected,
+        permissions,
+        created_at: role.created_at.to_rfc3339(),
+        updated_at: role.updated_at.to_rfc3339(),
     }
 }

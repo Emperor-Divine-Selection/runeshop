@@ -2,6 +2,7 @@
 
 pub mod prelude;
 
+pub mod audit_logs;
 pub mod customers;
 pub mod login_audits;
 pub mod merchant_applications;
