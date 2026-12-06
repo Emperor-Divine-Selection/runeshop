@@ -6,8 +6,10 @@ use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
 
+use crate::model::merchant_roles::Model as MerchantRoleModel;
 use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::{MerchantStatus, ShopStatus};
+use crate::model::shops::Model as ShopModel;
 use crate::service::LoginInput;
 use crate::service::credential::{
     login_attempt::LoginAttemptStore, session::SessionStore, setup_token::SetupTokenStore,
@@ -191,6 +193,43 @@ pub struct MerchantPage {
     pub total: u64,
     pub page: u32,
     pub page_size: u32,
+}
+
+#[derive(Debug)]
+pub struct OperatorMerchantDetail {
+    pub merchant: MerchantModel,
+    pub shop: ShopModel,
+    pub role: MerchantRoleModel,
+}
+
+pub async fn get_operator_merchant<C: ConnectionTrait>(
+    db: &C,
+    merchant_id: Uuid,
+) -> Result<OperatorMerchantDetail, ServiceError> {
+    let merchant = find_by_id(db, merchant_id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("商户不存在".to_owned()))?;
+
+    let shop = shop::find_by_id(db, merchant.shop_id)
+        .await?
+        .ok_or_else(|| ServiceError::Internal("商户的店铺不存在".to_owned()))?;
+
+    let role = merchant_role::find_by_id(db, merchant.role_id)
+        .await?
+        .ok_or_else(|| ServiceError::Internal("商户的角色组不存在".to_owned()))?;
+
+    Ok(OperatorMerchantDetail {
+        merchant,
+        shop,
+        role,
+    })
+}
+
+pub fn merchant_status_label(status: &MerchantStatus) -> &'static str {
+    match status {
+        MerchantStatus::Active => "active",
+        MerchantStatus::Frozen => "frozen",
+    }
 }
 
 /// 运营看全部商户；`status = None` 表示全部。

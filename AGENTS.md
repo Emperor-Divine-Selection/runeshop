@@ -592,6 +592,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
 | `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.view` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/merchants/{id}` | operator + `merchant.view` | `data:{id,username,email,nickname,avatar_url,role_id,role_code,role_name,status,shop_id,shop_name,shop_logo_url,shop_description,must_change_password,created_at,updated_at}` | `1005` 无权限 / `1006` 商户不存在 |
 | `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant.view` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
 | `POST /operator/merchants/{id}/resend-invite` | operator + `merchant.invite.resend` | `200 + code:0` | `1006` 已完成激活/冻结/不存在；`5000` 邮件失败 |
 
@@ -1544,6 +1545,9 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 - [x] **5.9.1 运营店铺资料补 logo / 简介** ✅ 2026-12-06
       `GET /operator/shops`、`GET /operator/shops/{id}` 返回 `logo_url` + `description`
       验收：邮件测试店 logo / 简介正常；未设置店铺返回空串
+- [x] **5.9.2 运营商户详情** ✅ 2026-12-06
+      `GET /operator/merchants/{id}`：账号 + 角色 + 状态 + 店铺 logo / 简介 + 注册时间
+      验收：mailtest 详情正常；不存在 1006；未激活静态路由不受影响
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

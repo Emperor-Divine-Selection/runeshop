@@ -5,17 +5,19 @@ use crate::model::sea_orm_active_enums::MerchantStatus as DomainMerchantStatus;
 use crate::service::LoginInput;
 use crate::service::avatar;
 use crate::service::merchant::{
-    change_password, list_all, login, me_merchant, set_password, update_nickname,
+    change_password, get_operator_merchant as get_operator_merchant_service, list_all, login,
+    me_merchant, set_password, update_nickname,
 };
+use crate::service::shop;
 
 use super::{
     ChangeMerchantPasswordRequest, ChangeMerchantPasswordResponse, DeleteAvatarRequest,
-    DeleteAvatarResponse, GetMerchantRequest, GetMerchantResponse, IdentityState,
-    ListMerchantsRequest, ListMerchantsResponse, LoginMerchantRequest, LoginMerchantResponse,
-    MerchantListItem as ProtoMerchantListItem, MerchantStatus as ProtoMerchantStatus,
-    SetMerchantPasswordRequest, SetMerchantPasswordResponse, UpdateMerchantProfileRequest,
-    UpdateMerchantProfileResponse, UploadAvatarRequest, UploadAvatarResponse, ok_status,
-    to_business_status, to_transport_status,
+    DeleteAvatarResponse, GetMerchantRequest, GetMerchantResponse, GetOperatorMerchantRequest,
+    GetOperatorMerchantResponse, IdentityState, ListMerchantsRequest, ListMerchantsResponse,
+    LoginMerchantRequest, LoginMerchantResponse, MerchantListItem as ProtoMerchantListItem,
+    MerchantStatus as ProtoMerchantStatus, OperatorMerchantDetail, SetMerchantPasswordRequest,
+    SetMerchantPasswordResponse, UpdateMerchantProfileRequest, UpdateMerchantProfileResponse,
+    UploadAvatarRequest, UploadAvatarResponse, ok_status, to_business_status, to_transport_status,
 };
 
 pub async fn login_merchant(
@@ -69,6 +71,50 @@ pub async fn set_merchant_password(
         Err(err) => match to_business_status(&err) {
             Some(status) => Ok(Response::new(SetMerchantPasswordResponse {
                 status: Some(status),
+            })),
+            None => Err(to_transport_status(err)),
+        },
+    }
+}
+
+pub async fn get_operator_merchant(
+    grpc: &IdentityState,
+    request: Request<GetOperatorMerchantRequest>,
+) -> Result<Response<GetOperatorMerchantResponse>, Status> {
+    let input = request.into_inner();
+    let merchant_id = Uuid::parse_str(&input.merchant_id)
+        .map_err(|_| Status::invalid_argument("商户编号格式不正确（merchant_id）"))?;
+
+    match get_operator_merchant_service(&grpc.db, merchant_id).await {
+        Ok(detail) => Ok(Response::new(GetOperatorMerchantResponse {
+            status: Some(ok_status()),
+            merchant: Some(OperatorMerchantDetail {
+                id: detail.merchant.id.to_string(),
+                username: detail.merchant.username,
+                email: detail.merchant.email,
+                nickname: detail.merchant.nickname.unwrap_or_default(),
+                avatar_url: avatar::avatar_url(
+                    grpc.media.as_ref(),
+                    detail.merchant.avatar_key.as_deref(),
+                ),
+                role_id: detail.role.id.to_string(),
+                role_code: detail.role.code,
+                role_name: detail.role.name,
+                status: crate::service::merchant::merchant_status_label(&detail.merchant.status)
+                    .to_owned(),
+                shop_id: detail.shop.id.to_string(),
+                shop_name: detail.shop.name,
+                shop_logo_url: shop::logo_url(grpc.media.as_ref(), detail.shop.logo_key.as_deref()),
+                shop_description: detail.shop.description.unwrap_or_default(),
+                must_change_password: detail.merchant.must_change_password,
+                created_at: detail.merchant.created_at.to_rfc3339(),
+                updated_at: detail.merchant.updated_at.to_rfc3339(),
+            }),
+        })),
+        Err(err) => match to_business_status(&err) {
+            Some(status) => Ok(Response::new(GetOperatorMerchantResponse {
+                status: Some(status),
+                ..Default::default()
             })),
             None => Err(to_transport_status(err)),
         },

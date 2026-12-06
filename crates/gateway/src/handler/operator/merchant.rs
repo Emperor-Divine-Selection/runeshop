@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     grpc::{
-        ListMerchantsRequest, ListUnactivatedMerchantsRequest,
+        GetOperatorMerchantRequest, ListMerchantsRequest, ListUnactivatedMerchantsRequest,
         MerchantStatus as ProtoMerchantStatus, ResendMerchantInviteRequest,
     },
     state::GatewayState,
@@ -103,6 +103,74 @@ fn parse_status(raw: Option<&str>) -> Result<i32, String> {
         Some("frozen") => Ok(ProtoMerchantStatus::Frozen as i32),
         Some(other) => Err(format!("商户状态不正确：{other}。只能是 active 或 frozen")),
     }
+}
+
+#[derive(Serialize)]
+pub struct MerchantDetailReply {
+    pub id: String,
+    pub username: String,
+    pub email: String,
+    pub nickname: String,
+    pub avatar_url: String,
+    pub role_id: String,
+    pub role_code: String,
+    pub role_name: String,
+    pub status: String,
+    pub shop_id: String,
+    pub shop_name: String,
+    pub shop_logo_url: String,
+    pub shop_description: String,
+    pub must_change_password: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+pub async fn get_merchant(
+    State(state): State<GatewayState>,
+    Path(merchant_id): Path<String>,
+) -> Result<Envelope<MerchantDetailReply>, ApiError> {
+    let reply = state
+        .identity
+        .clone()
+        .get_operator_merchant(tonic::Request::new(GetOperatorMerchantRequest {
+            merchant_id,
+        }))
+        .await?
+        .into_inner();
+
+    let Some(status) = reply.status else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少状态字段（status）",
+        ));
+    };
+    if status.code != 0 {
+        return Ok(Envelope::business(status));
+    }
+
+    let Some(merchant) = reply.merchant else {
+        return Err(ApiError::internal(
+            "身份服务（identity）返回的数据缺少商户（merchant）",
+        ));
+    };
+
+    Ok(Envelope::ok(MerchantDetailReply {
+        id: merchant.id,
+        username: merchant.username,
+        email: merchant.email,
+        nickname: merchant.nickname,
+        avatar_url: merchant.avatar_url,
+        role_id: merchant.role_id,
+        role_code: merchant.role_code,
+        role_name: merchant.role_name,
+        status: merchant.status,
+        shop_id: merchant.shop_id,
+        shop_name: merchant.shop_name,
+        shop_logo_url: merchant.shop_logo_url,
+        shop_description: merchant.shop_description,
+        must_change_password: merchant.must_change_password,
+        created_at: merchant.created_at,
+        updated_at: merchant.updated_at,
+    }))
 }
 
 #[derive(Serialize)]

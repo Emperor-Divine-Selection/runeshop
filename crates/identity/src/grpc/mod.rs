@@ -101,6 +101,13 @@ impl identity_service_server::IdentityService for IdentityState {
         merchant::get_merchant(self, request).await
     }
 
+    async fn get_operator_merchant(
+        &self,
+        request: Request<GetOperatorMerchantRequest>,
+    ) -> Result<Response<GetOperatorMerchantResponse>, Status> {
+        merchant::get_operator_merchant(self, request).await
+    }
+
     async fn get_operator(
         &self,
         request: Request<GetOperatorRequest>,

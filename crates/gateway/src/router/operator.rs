@@ -92,6 +92,14 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
             ),
         )
         .route(
+            "/operator/merchants/{id}",
+            guarded(
+                get(operator::get_merchant),
+                &state,
+                permission::operator::MERCHANT_VIEW,
+            ),
+        )
+        .route(
             "/operator/merchants/{id}/resend-invite",
             guarded(
                 post(operator::resend_invite),
