@@ -17,6 +17,7 @@ use tonic::transport::Server;
 
 use crate::grpc::identity_service_server::IdentityServiceServer;
 use crate::mailer::{Mailer, SmtpTls};
+use crate::model::sea_orm_active_enums::PermissionScope;
 use crate::service::credential::login_attempt::{LOGIN_FAILURE_WINDOW_SECONDS, LoginAttemptStore};
 use crate::service::credential::session::SessionStore;
 use crate::service::credential::setup_token::SetupTokenStore;
@@ -51,6 +52,22 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     // 幂等：operators 非空就跳过；没配 BOOTSTRAP_ADMIN_* 只记 warn
     crate::service::operator::bootstrap_super_admin(&db).await?;
+
+    // 权限目录以数据库为准；启动时确认迁移已经执行、种子可读
+    for scope in [PermissionScope::Merchant, PermissionScope::Operator] {
+        match crate::store::permission::list_by_scope(&db, scope.clone()).await {
+            Ok(items) => tracing::info!(
+                scope = ?scope,
+                count = items.len(),
+                "权限目录已加载（permissions）"
+            ),
+            Err(err) => tracing::error!(
+                scope = ?scope,
+                error = %err,
+                "读取权限目录失败（permissions）"
+            ),
+        }
+    }
 
     // 登录审计分区：启动时补一次，之后每天补一次
     if let Err(err) = login_audit::ensure_partitions(&db).await {

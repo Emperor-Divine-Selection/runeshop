@@ -32,6 +32,15 @@ pub enum ShopStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum)]
+#[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "permission_scope")]
+pub enum PermissionScope {
+    #[sea_orm(string_value = "merchant")]
+    Merchant,
+    #[sea_orm(string_value = "operator")]
+    Operator,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum)]
 #[sea_orm(rs_type = "Enum", db_type = "Enum", enum_name = "operator_status")]
 pub enum OperatorStatus {
     #[sea_orm(string_value = "active")]

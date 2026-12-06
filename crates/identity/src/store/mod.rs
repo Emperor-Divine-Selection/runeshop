@@ -9,4 +9,5 @@ pub mod operator;
 pub mod operator_role;
 pub mod operator_role_permission;
 pub mod outbox;
+pub mod permission;
 pub mod shop;

@@ -18,6 +18,7 @@ mod m20261205_140000_create_remaining_updated_at_triggers;
 mod m20261205_150000_create_outbox_events;
 mod m20261206_120000_add_profile_to_shops;
 mod m20261206_130000_rename_role_code_and_reviewer;
+mod m20261206_150000_create_permissions;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -39,6 +40,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261205_150000_create_outbox_events::Migration),
             Box::new(m20261206_120000_add_profile_to_shops::Migration),
             Box::new(m20261206_130000_rename_role_code_and_reviewer::Migration),
+            Box::new(m20261206_150000_create_permissions::Migration),
         ]
     }
 }
