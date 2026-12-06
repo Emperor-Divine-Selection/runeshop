@@ -47,27 +47,19 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/products/{id}/attributes",
-            patch(merchant::replace_product_attributes)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                patch(merchant::replace_product_attributes),
+                &state,
+                permission::merchant::PRODUCT_ATTRIBUTES_MANAGE,
+            ),
         )
         .route(
             "/merchant/products/{id}/images",
-            put(merchant::replace_product_images)
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), PRODUCT_MANAGE),
-                    require_permission,
-                ))
-                .route_layer(middleware::from_fn_with_state(
-                    (state.clone(), Role::Merchant),
-                    auth_middleware,
-                )),
+            guarded(
+                put(merchant::replace_product_images),
+                &state,
+                permission::merchant::PRODUCT_IMAGES_MANAGE,
+            ),
         )
         .route(
             "/merchant/products/{id}/skus",
