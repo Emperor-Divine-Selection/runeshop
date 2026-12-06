@@ -637,26 +637,26 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | body | 成功 | 失败 |
 |---|---|---|---|---|
-| `POST /merchant/products/images` | merchant + `product.manage` | 原始图片字节，≤5 MB | `data:{image_key,image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
-| `POST /merchant/products` | merchant + `product.manage` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
-| `POST /merchant/products/{id}/publish` | merchant + `product.manage` | 无 | `data:{id,status:"on_sale"}` | `1002` / `1003` 上架校验 / `1006` 不存在或不是自己的 |
-| `POST /merchant/products/{id}/off-shelf` | merchant + `product.manage` | 无 | `data:{id,status:"off_shelf"}` | `1002` / `1006` 草稿或不存在 |
-| `PATCH /merchant/products/{id}` | merchant + `product.manage` | `{name?,subtitle?,description?,brand_id?}` | 完整商品详情 | `1002` / `1003` / `1006` 不存在 / 已归档 |
-| `PATCH /merchant/products/{id}/attributes` | merchant + `product.manage` | `{attributes[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
-| `PUT /merchant/products/{id}/images` | merchant + `product.manage` | `{images[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
-| `POST /merchant/products/{id}/skus` | merchant + `product.manage` | SKU 规格组合 + 价格 | 完整商品详情 | `1002` / `1003` 组合重复 / `1006` |
+| `POST /merchant/products/images` | merchant + `product.images.manage` | 原始图片字节，≤5 MB | `data:{image_key,image_url}` | `1002` 未登录/冻结 / `1003` 格式或大小 / `413` 超大 / `5000` |
+| `POST /merchant/products` | merchant + `product.create` | `{category_id, brand_id?, name, subtitle?, description?, images[], skus[], attributes[]}` | `data:{id,shop_id,category_id,brand_id,name,subtitle,description,status,created_at,updated_at}` | `1002` / `1003` 参数或校验 / `1005` / `5000` |
+| `POST /merchant/products/{id}/publish` | merchant + `product.publish` | 无 | `data:{id,status:"on_sale"}` | `1002` / `1003` 上架校验 / `1006` 不存在或不是自己的 |
+| `POST /merchant/products/{id}/off-shelf` | merchant + `product.off_shelf` | 无 | `data:{id,status:"off_shelf"}` | `1002` / `1006` 草稿或不存在 |
+| `PATCH /merchant/products/{id}` | merchant + `product.edit` | `{name?,subtitle?,description?,brand_id?}` | 完整商品详情 | `1002` / `1003` / `1006` 不存在 / 已归档 |
+| `PATCH /merchant/products/{id}/attributes` | merchant + `product.attributes.manage` | `{attributes[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
+| `PUT /merchant/products/{id}/images` | merchant + `product.images.manage` | `{images[]}`（整体替换） | 完整商品详情 | `1002` / `1003` / `1006` |
+| `POST /merchant/products/{id}/skus` | merchant + `product.sku.manage` + `product.price.edit` | SKU 规格组合 + 价格 | 完整商品详情 | `1002` / `1003` 组合重复 / `1006` |
 | `PATCH /merchant/skus/{id}` | merchant + `product.sku.manage` | `{sku_code?,status?}` | 完整商品详情 | `1002` / `1003` / `1006` |
 | `PATCH /merchant/skus/{id}/price` | merchant + `product.price.edit` | `{price_cents?,original_price_cents?}`（0 = 清空划线价） | 完整商品详情 | `1002` / `1003` / `1006` |
-| `DELETE /merchant/skus/{id}` | merchant + `product.manage` | 无 | 完整商品详情 | `1002` / `1006` 最后一个 SKU |
-| `POST /merchant/products/{id}/archive` | merchant + `product.manage` | 无 | 详情 + `archived:true` | `1002` / `1006` |
-| `POST /merchant/products/{id}/restore` | merchant + `product.manage` | 无 | 详情 + `archived:false` | `1002` / `1006` |
+| `DELETE /merchant/skus/{id}` | merchant + `product.sku.manage` | 无 | 完整商品详情 | `1002` / `1006` 最后一个 SKU |
+| `POST /merchant/products/{id}/archive` | merchant + `product.archive` | 无 | 详情 + `archived:true` | `1002` / `1006` |
+| `POST /merchant/products/{id}/restore` | merchant + `product.restore` | 无 | 详情 + `archived:false` | `1002` / `1006` |
 
 **读**
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /merchant/products?status=&archived=&page=&page_size=` | merchant + `product.manage` | `data:{items:[{id,name,subtitle,status,archived,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
-| `GET /merchant/products/{id}` | merchant + `product.manage` | 商品主体 + 类目 / 品牌名 + 图集 + SKU（含规格值）+ 参数 | `1002` / `1003` / `1006` |
+| `GET /merchant/products?status=&archived=&page=&page_size=` | merchant + `product.view` | `data:{items:[{id,name,subtitle,status,archived,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
+| `GET /merchant/products/{id}` | merchant + `product.view` | 商品主体 + 类目 / 品牌名 + 图集 + SKU（含规格值）+ 参数 | `1002` / `1003` / `1006` |
 | `GET /products?category_id=&page=&page_size=` | 公开 | 只含 `on_sale`；`items:[{id,name,subtitle,cover_image_url,min_price_cents,max_price_cents}]` + `meta` | `1003` 类目 / 分页 |
 | `GET /products/{id}` | 公开 | 商品主体 + 类目 + 店铺名 + 图集 + 在售 SKU + 参数 | `1003` / `1006` |
 
@@ -780,7 +780,7 @@ DELETE /operator/attribute-options/{id}
 
 ### 商家端字典读取（2026-12-06 补）
 
-认证：merchant + `product.manage`。
+认证：merchant；读取权限按资源分别要求 `category.view` / `attribute.view` / `brand.view` / `spec.view`。
 
 ```
 GET /merchant/categories                     active 类目树，节点带 is_leaf

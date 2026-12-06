@@ -62,10 +62,13 @@ pub fn routes(state: GatewayState) -> Router<GatewayState> {
         )
         .route(
             "/merchant/products/{id}/skus",
-            guarded(
+            guarded_many(
                 post(merchant::add_product_sku),
                 &state,
-                permission::merchant::PRODUCT_SKU_MANAGE,
+                &[
+                    permission::merchant::PRODUCT_SKU_MANAGE,
+                    permission::merchant::PRODUCT_PRICE_EDIT,
+                ],
             ),
         )
         .route(
@@ -233,13 +236,25 @@ fn guarded(
     state: &GatewayState,
     permission: &'static str,
 ) -> MethodRouter<GatewayState> {
-    route
-        .route_layer(middleware::from_fn_with_state(
-            (state.clone(), permission),
+    guarded_many(route, state, &[permission])
+}
+
+/// 需要同时具备多个权限时使用；所有权限都在 auth 内层。
+fn guarded_many(
+    route: MethodRouter<GatewayState>,
+    state: &GatewayState,
+    permissions: &[&'static str],
+) -> MethodRouter<GatewayState> {
+    let mut route = route;
+    for permission in permissions {
+        route = route.route_layer(middleware::from_fn_with_state(
+            (state.clone(), *permission),
             require_permission,
-        ))
-        .route_layer(middleware::from_fn_with_state(
-            (state.clone(), Role::Merchant),
-            auth_middleware,
-        ))
+        ));
+    }
+
+    route.route_layer(middleware::from_fn_with_state(
+        (state.clone(), Role::Merchant),
+        auth_middleware,
+    ))
 }
