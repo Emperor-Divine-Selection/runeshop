@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::spec_groups::Model as SpecGroupModel;
 use crate::model::spec_values::Model as SpecValueModel;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::store::spec_group::{self, NewSpecGroup};
 use crate::store::spec_value::{self, NewSpecValue};
@@ -67,26 +68,42 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<SpecGroupItem>, Service
 pub async fn create_group(
     db: &DatabaseConnection,
     input: CreateSpecGroupInput,
+    audit_ctx: &AuditContext,
 ) -> Result<SpecGroupItem, ServiceError> {
     let name = normalize_group_name(&input.name)?;
     if input.sort_order < 0 {
         return Err(invalid_sort_order());
     }
 
-    if spec_group::find_by_name(db, &name).await?.is_some() {
+    let txn = db.begin().await?;
+    if spec_group::find_by_name(&txn, &name).await?.is_some() {
         return Err(ServiceError::Conflict("规格组已存在".to_owned()));
     }
 
     let group = spec_group::create(
-        db,
+        &txn,
         NewSpecGroup {
             id: Uuid::now_v7(),
-            name,
+            name: name.clone(),
             sort_order: input.sort_order,
         },
     )
     .await?;
 
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_group.created",
+        "spec_group",
+        group.id,
+        serde_json::json!({
+            "name": name,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(SpecGroupItem {
         group,
         values: Vec::new(),
@@ -97,9 +114,11 @@ pub async fn update_group(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateSpecGroupInput,
+    audit_ctx: &AuditContext,
 ) -> Result<SpecGroupItem, ServiceError> {
     let id = parse_uuid(raw_id, "规格组编号")?;
-    let current = spec_group::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = spec_group::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格组不存在".to_owned()))?;
 
@@ -113,44 +132,83 @@ pub async fn update_group(
     }
 
     if name != current.name {
-        if let Some(existing) = spec_group::find_by_name(db, &name).await? {
+        if let Some(existing) = spec_group::find_by_name(&txn, &name).await? {
             if existing.id != id {
                 return Err(ServiceError::Conflict("规格组已存在".to_owned()));
             }
         }
     }
 
-    let group = spec_group::update_fields(db, id, &name, sort_order)
+    let group = spec_group::update_fields(&txn, id, &name, sort_order)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格组不存在".to_owned()))?;
 
-    get_group_item(db, group.id).await
+    let item = get_group_item(&txn, group.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_group.updated",
+        "spec_group",
+        id,
+        serde_json::json!({
+            "old_name": current.name,
+            "new_name": name,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
-pub async fn delete_group(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
+pub async fn delete_group(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
     let id = parse_uuid(raw_id, "规格组编号")?;
-    spec_group::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = spec_group::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格组不存在".to_owned()))?;
 
-    let values = spec_value::find_by_group(db, id).await?;
+    let values = spec_value::find_by_group(&txn, id).await?;
     let value_ids = values.iter().map(|value| value.id).collect::<Vec<_>>();
-    if spec_value::count_usage_by_value_ids(db, &value_ids).await? > 0 {
+    if spec_value::count_usage_by_value_ids(&txn, &value_ids).await? > 0 {
         return Err(ServiceError::StateChanged(
             "规格组里的值已被 SKU 使用，不能删除".to_owned(),
         ));
     }
 
-    spec_group::delete(db, id).await?;
+    spec_group::delete(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_group.deleted",
+        "spec_group",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "sort_order": current.sort_order,
+            "value_count": values.len(),
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
 pub async fn create_value(
     db: &DatabaseConnection,
     input: CreateSpecValueInput,
+    audit_ctx: &AuditContext,
 ) -> Result<SpecValueModel, ServiceError> {
     let group_id = parse_uuid(&input.group_id, "规格组编号")?;
-    spec_group::find_by_id(db, group_id)
+    let txn = db.begin().await?;
+    spec_group::find_by_id(&txn, group_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格组不存在".to_owned()))?;
 
@@ -159,32 +217,51 @@ pub async fn create_value(
         return Err(invalid_sort_order());
     }
 
-    if spec_value::find_by_group_and_value(db, group_id, &value)
+    if spec_value::find_by_group_and_value(&txn, group_id, &value)
         .await?
         .is_some()
     {
         return Err(ServiceError::Conflict("规格值已存在".to_owned()));
     }
 
-    Ok(spec_value::create(
-        db,
+    let created = spec_value::create(
+        &txn,
         NewSpecValue {
             id: Uuid::now_v7(),
             spec_group_id: group_id,
-            value,
+            value: value.clone(),
             sort_order: input.sort_order,
         },
     )
-    .await?)
+    .await?;
+
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_value.created",
+        "spec_value",
+        created.id,
+        serde_json::json!({
+            "group_id": group_id,
+            "value": value,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(created)
 }
 
 pub async fn update_value(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateSpecValueInput,
+    audit_ctx: &AuditContext,
 ) -> Result<SpecValueModel, ServiceError> {
     let id = parse_uuid(raw_id, "规格值编号")?;
-    let current = spec_value::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = spec_value::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格值不存在".to_owned()))?;
 
@@ -199,7 +276,7 @@ pub async fn update_value(
 
     if value != current.value {
         if let Some(existing) =
-            spec_value::find_by_group_and_value(db, current.spec_group_id, &value).await?
+            spec_value::find_by_group_and_value(&txn, current.spec_group_id, &value).await?
         {
             if existing.id != id {
                 return Err(ServiceError::Conflict("规格值已存在".to_owned()));
@@ -207,28 +284,70 @@ pub async fn update_value(
         }
     }
 
-    spec_value::update_fields(db, id, &value, sort_order)
-        .await?
-        .ok_or_else(|| ServiceError::StateChanged("规格值不存在".to_owned()))
-}
-
-pub async fn delete_value(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
-    let id = parse_uuid(raw_id, "规格值编号")?;
-    spec_value::find_by_id(db, id)
+    let updated = spec_value::update_fields(&txn, id, &value, sort_order)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格值不存在".to_owned()))?;
 
-    if spec_value::count_usage(db, id).await? > 0 {
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_value.updated",
+        "spec_value",
+        id,
+        serde_json::json!({
+            "group_id": current.spec_group_id,
+            "old_value": current.value,
+            "new_value": value,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(updated)
+}
+
+pub async fn delete_value(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
+    let id = parse_uuid(raw_id, "规格值编号")?;
+    let txn = db.begin().await?;
+    let current = spec_value::find_by_id(&txn, id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("规格值不存在".to_owned()))?;
+
+    if spec_value::count_usage(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged(
             "规格值已被 SKU 使用，不能删除".to_owned(),
         ));
     }
 
-    spec_value::delete(db, id).await?;
+    spec_value::delete(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.spec_value.deleted",
+        "spec_value",
+        id,
+        serde_json::json!({
+            "group_id": current.spec_group_id,
+            "value": current.value,
+            "sort_order": current.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
-async fn get_group_item(db: &DatabaseConnection, id: Uuid) -> Result<SpecGroupItem, ServiceError> {
+async fn get_group_item<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+) -> Result<SpecGroupItem, ServiceError> {
     let group = spec_group::find_by_id(db, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("规格组不存在".to_owned()))?;

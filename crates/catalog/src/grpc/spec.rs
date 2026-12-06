@@ -1,6 +1,6 @@
 use tonic::{Request, Response, Status};
 
-use super::common::{ok_status, to_business_status, to_transport_status};
+use super::common::{audit_context, ok_status, to_business_status, to_transport_status};
 use super::{
     CreateSpecGroupRequest, CreateSpecGroupResponse, CreateSpecValueRequest,
     CreateSpecValueResponse, DeleteSpecGroupRequest, DeleteSpecGroupResponse,
@@ -40,6 +40,7 @@ pub async fn create_spec_group(
     state: &CatalogState,
     request: Request<CreateSpecGroupRequest>,
 ) -> Result<Response<CreateSpecGroupResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = spec_service::create_group(
         &state.db,
@@ -47,6 +48,7 @@ pub async fn create_spec_group(
             name: input.name,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -69,6 +71,7 @@ pub async fn update_spec_group(
     state: &CatalogState,
     request: Request<UpdateSpecGroupRequest>,
 ) -> Result<Response<UpdateSpecGroupResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = spec_service::update_group(
         &state.db,
@@ -77,6 +80,7 @@ pub async fn update_spec_group(
             name: input.name,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -99,8 +103,9 @@ pub async fn delete_spec_group(
     state: &CatalogState,
     request: Request<DeleteSpecGroupRequest>,
 ) -> Result<Response<DeleteSpecGroupResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = spec_service::delete_group(&state.db, &input.group_id).await;
+    let result = spec_service::delete_group(&state.db, &input.group_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteSpecGroupResponse {
@@ -119,6 +124,7 @@ pub async fn create_spec_value(
     state: &CatalogState,
     request: Request<CreateSpecValueRequest>,
 ) -> Result<Response<CreateSpecValueResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = spec_service::create_value(
         &state.db,
@@ -127,6 +133,7 @@ pub async fn create_spec_value(
             value: input.value,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -149,6 +156,7 @@ pub async fn update_spec_value(
     state: &CatalogState,
     request: Request<UpdateSpecValueRequest>,
 ) -> Result<Response<UpdateSpecValueResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = spec_service::update_value(
         &state.db,
@@ -157,6 +165,7 @@ pub async fn update_spec_value(
             value: input.value,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -179,8 +188,9 @@ pub async fn delete_spec_value(
     state: &CatalogState,
     request: Request<DeleteSpecValueRequest>,
 ) -> Result<Response<DeleteSpecValueResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = spec_service::delete_value(&state.db, &input.value_id).await;
+    let result = spec_service::delete_value(&state.db, &input.value_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteSpecValueResponse {

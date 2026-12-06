@@ -1,6 +1,6 @@
 use tonic::{Request, Response, Status};
 
-use super::common::{non_empty, ok_status, to_business_status, to_transport_status};
+use super::common::{audit_context, non_empty, ok_status, to_business_status, to_transport_status};
 use super::{
     BrandItem, CreateBrandRequest, CreateBrandResponse, DeleteBrandRequest, DeleteBrandResponse,
     ListBrandsRequest, ListBrandsResponse, SetBrandStatusRequest, SetBrandStatusResponse,
@@ -52,6 +52,7 @@ pub async fn create_brand(
     state: &CatalogState,
     request: Request<CreateBrandRequest>,
 ) -> Result<Response<CreateBrandResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = brand_service::create(
         &state.db,
@@ -60,6 +61,7 @@ pub async fn create_brand(
             logo_key: non_empty(input.logo_key),
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -82,6 +84,7 @@ pub async fn update_brand(
     state: &CatalogState,
     request: Request<UpdateBrandRequest>,
 ) -> Result<Response<UpdateBrandResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = brand_service::update(
         &state.db,
@@ -91,6 +94,7 @@ pub async fn update_brand(
             logo_key: input.logo_key,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -113,8 +117,11 @@ pub async fn set_brand_status(
     state: &CatalogState,
     request: Request<SetBrandStatusRequest>,
 ) -> Result<Response<SetBrandStatusResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = brand_service::set_status(&state.db, &input.brand_id, &input.brand_status).await;
+    let result =
+        brand_service::set_status(&state.db, &input.brand_id, &input.brand_status, &audit_ctx)
+            .await;
 
     match result {
         Ok(item) => Ok(Response::new(SetBrandStatusResponse {
@@ -135,8 +142,9 @@ pub async fn delete_brand(
     state: &CatalogState,
     request: Request<DeleteBrandRequest>,
 ) -> Result<Response<DeleteBrandResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = brand_service::delete(&state.db, &input.brand_id).await;
+    let result = brand_service::delete(&state.db, &input.brand_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteBrandResponse {

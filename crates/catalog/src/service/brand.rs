@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::brands::Model;
 use crate::model::sea_orm_active_enums::BrandStatus;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::store::brand::{self, NewBrand};
 use media::{MediaError, MediaKind, MediaStore};
@@ -79,6 +80,7 @@ pub async fn list(
 pub async fn create(
     db: &DatabaseConnection,
     input: CreateBrandInput,
+    audit_ctx: &AuditContext,
 ) -> Result<BrandItem, ServiceError> {
     let name = normalize_name(&input.name)?;
     if input.sort_order < 0 {
@@ -86,32 +88,51 @@ pub async fn create(
     }
 
     let logo_key = validate_logo_key(normalize_optional(input.logo_key))?;
+    let txn = db.begin().await?;
 
-    if brand::find_by_name(db, &name).await?.is_some() {
+    if brand::find_by_name(&txn, &name).await?.is_some() {
         return Err(ServiceError::Conflict("品牌已存在".to_owned()));
     }
 
     let brand = brand::create(
-        db,
+        &txn,
         NewBrand {
             id: Uuid::now_v7(),
-            name,
-            logo_key,
+            name: name.clone(),
+            logo_key: logo_key.clone(),
             sort_order: input.sort_order,
         },
     )
     .await?;
 
-    get_item(db, brand.id).await
+    let item = get_item(&txn, brand.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.brand.created",
+        "brand",
+        brand.id,
+        serde_json::json!({
+            "name": name,
+            "logo_key": logo_key,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
 pub async fn update(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateBrandInput,
+    audit_ctx: &AuditContext,
 ) -> Result<BrandItem, ServiceError> {
     let id = parse_uuid(raw_id, "品牌编号")?;
-    let current = brand::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = brand::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
 
@@ -130,27 +151,48 @@ pub async fn update(
     };
 
     if name != current.name {
-        if let Some(existing) = brand::find_by_name(db, &name).await? {
+        if let Some(existing) = brand::find_by_name(&txn, &name).await? {
             if existing.id != id {
                 return Err(ServiceError::Conflict("品牌已存在".to_owned()));
             }
         }
     }
 
-    let brand = brand::update_fields(db, id, &name, logo_key, sort_order)
+    let brand = brand::update_fields(&txn, id, &name, logo_key.clone(), sort_order)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
 
-    get_item(db, brand.id).await
+    let item = get_item(&txn, brand.id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.brand.updated",
+        "brand",
+        id,
+        serde_json::json!({
+            "old_name": current.name,
+            "new_name": name,
+            "old_logo_key": current.logo_key,
+            "new_logo_key": logo_key,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
 pub async fn set_status(
     db: &DatabaseConnection,
     raw_id: &str,
     raw_status: &str,
+    audit_ctx: &AuditContext,
 ) -> Result<BrandItem, ServiceError> {
     let id = parse_uuid(raw_id, "品牌编号")?;
-    brand::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = brand::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
 
@@ -160,30 +202,72 @@ pub async fn set_status(
         _ => return Err(ServiceError::InvalidParams("状态值不正确".to_owned())),
     };
 
-    let brand = brand::set_status(db, id, status)
+    let brand = brand::set_status(&txn, id, status.clone())
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
 
-    get_item(db, brand.id).await
+    let item = get_item(&txn, brand.id).await?;
+    let action = if status == BrandStatus::Active {
+        "operator.brand.enabled"
+    } else {
+        "operator.brand.disabled"
+    };
+    audit::record(
+        &txn,
+        audit_ctx,
+        action,
+        "brand",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "old_status": status_text(&current.status),
+            "new_status": status_text(&status),
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
-pub async fn delete(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
+pub async fn delete(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
     let id = parse_uuid(raw_id, "品牌编号")?;
-    brand::find_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = brand::find_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
 
-    if brand::count_products_for_brand(db, id).await? > 0 {
+    if brand::count_products_for_brand(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged(
             "品牌下还有商品，不能删除".to_owned(),
         ));
     }
 
-    brand::delete(db, id).await?;
+    brand::delete(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.brand.deleted",
+        "brand",
+        id,
+        serde_json::json!({
+            "name": current.name,
+            "logo_key": current.logo_key,
+            "sort_order": current.sort_order,
+            "status": status_text(&current.status),
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
-pub async fn get_item(db: &DatabaseConnection, id: Uuid) -> Result<BrandItem, ServiceError> {
+pub async fn get_item<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<BrandItem, ServiceError> {
     let brand = brand::find_by_id(db, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("品牌不存在".to_owned()))?;
@@ -257,6 +341,13 @@ fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, ServiceError> {
 
 fn invalid_sort_order() -> ServiceError {
     ServiceError::InvalidParams("排序值不能为负".to_owned())
+}
+
+fn status_text(status: &BrandStatus) -> &'static str {
+    match status {
+        BrandStatus::Active => "active",
+        BrandStatus::Disabled => "disabled",
+    }
 }
 
 fn normalize_optional(raw: Option<String>) -> Option<String> {

@@ -1,4 +1,8 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::HeaderMap,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -8,11 +12,15 @@ use crate::{
         DeleteSpecValueRequest, ListSpecGroupsRequest, SpecGroupItem, SpecValueItem,
         UpdateSpecGroupRequest, UpdateSpecValueRequest,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
+
+use super::attach_audit_metadata;
 
 #[derive(Serialize)]
 pub struct SpecValueReply {
@@ -72,12 +80,16 @@ pub struct CreateSpecGroupBody {
 
 pub async fn create_spec_group(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<CreateSpecGroupBody>,
 ) -> Result<Envelope<SpecGroupReply>, ApiError> {
-    let request = tonic::Request::new(CreateSpecGroupRequest {
+    let mut request = tonic::Request::new(CreateSpecGroupRequest {
         name: body.name,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -99,14 +111,18 @@ pub struct UpdateSpecGroupBody {
 
 pub async fn update_spec_group(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(group_id): Path<String>,
     ApiJson(body): ApiJson<UpdateSpecGroupBody>,
 ) -> Result<Envelope<SpecGroupReply>, ApiError> {
-    let request = tonic::Request::new(UpdateSpecGroupRequest {
+    let mut request = tonic::Request::new(UpdateSpecGroupRequest {
         group_id,
         name: body.name,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -120,9 +136,13 @@ pub async fn update_spec_group(
 
 pub async fn delete_spec_group(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(group_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteSpecGroupRequest { group_id });
+    let mut request = tonic::Request::new(DeleteSpecGroupRequest { group_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -155,14 +175,18 @@ pub struct CreateSpecValueBody {
 
 pub async fn create_spec_value(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(group_id): Path<String>,
     ApiJson(body): ApiJson<CreateSpecValueBody>,
 ) -> Result<Envelope<SpecValueReply>, ApiError> {
-    let request = tonic::Request::new(CreateSpecValueRequest {
+    let mut request = tonic::Request::new(CreateSpecValueRequest {
         group_id,
         value: body.value,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -184,14 +208,18 @@ pub struct UpdateSpecValueBody {
 
 pub async fn update_spec_value(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(value_id): Path<String>,
     ApiJson(body): ApiJson<UpdateSpecValueBody>,
 ) -> Result<Envelope<SpecValueReply>, ApiError> {
-    let request = tonic::Request::new(UpdateSpecValueRequest {
+    let mut request = tonic::Request::new(UpdateSpecValueRequest {
         value_id,
         value: body.value,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -205,9 +233,13 @@ pub async fn update_spec_value(
 
 pub async fn delete_spec_value(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(value_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteSpecValueRequest { value_id });
+    let mut request = tonic::Request::new(DeleteSpecValueRequest { value_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

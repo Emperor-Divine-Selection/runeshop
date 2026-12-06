@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::attribute_definitions::Model as DefinitionModel;
 use crate::model::attribute_options::Model as OptionModel;
 use crate::model::sea_orm_active_enums::AttributeInputType;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::store::attribute::{self, NewDefinition, NewOption};
 use crate::store::category;
@@ -87,9 +88,11 @@ pub async fn list_for_category(
 pub async fn create(
     db: &DatabaseConnection,
     input: CreateAttributeInput,
+    audit_ctx: &AuditContext,
 ) -> Result<AttributeItem, ServiceError> {
     let category_id = parse_uuid(&input.category_id, "类目编号")?;
-    category::find_by_id(db, category_id)
+    let txn = db.begin().await?;
+    category::find_by_id(&txn, category_id)
         .await?
         .ok_or_else(|| ServiceError::InvalidParams("类目不存在".to_owned()))?;
 
@@ -99,7 +102,7 @@ pub async fn create(
         return Err(invalid_sort_order());
     }
 
-    if attribute::find_definition_by_category_and_name(db, category_id, &name)
+    if attribute::find_definition_by_category_and_name(&txn, category_id, &name)
         .await?
         .is_some()
     {
@@ -107,18 +110,35 @@ pub async fn create(
     }
 
     let definition = attribute::create_definition(
-        db,
+        &txn,
         NewDefinition {
             id: Uuid::now_v7(),
             category_id,
-            name,
-            input_type,
+            name: name.clone(),
+            input_type: input_type.clone(),
             is_required: input.is_required,
             sort_order: input.sort_order,
         },
     )
     .await?;
 
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute.created",
+        "attribute",
+        definition.id,
+        serde_json::json!({
+            "category_id": category_id,
+            "name": name,
+            "input_type": input_type_text(&input_type),
+            "is_required": input.is_required,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(AttributeItem {
         definition,
         options: Vec::new(),
@@ -129,9 +149,11 @@ pub async fn update(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateAttributeInput,
+    audit_ctx: &AuditContext,
 ) -> Result<AttributeItem, ServiceError> {
     let id = parse_uuid(raw_id, "参数编号")?;
-    let current = attribute::find_definition_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = attribute::find_definition_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
 
@@ -151,7 +173,8 @@ pub async fn update(
 
     if name != current.name {
         if let Some(existing) =
-            attribute::find_definition_by_category_and_name(db, current.category_id, &name).await?
+            attribute::find_definition_by_category_and_name(&txn, current.category_id, &name)
+                .await?
         {
             if existing.id != id {
                 return Err(ServiceError::Conflict("类目下已有同名参数".to_owned()));
@@ -160,13 +183,13 @@ pub async fn update(
     }
 
     if input_type != current.input_type {
-        if attribute::count_product_values_for_definition(db, id).await? > 0 {
+        if attribute::count_product_values_for_definition(&txn, id).await? > 0 {
             return Err(ServiceError::StateChanged(
                 "参数已被商品使用，不能修改输入类型".to_owned(),
             ));
         }
 
-        let options = attribute::find_options_by_attribute(db, id).await?;
+        let options = attribute::find_options_by_attribute(&txn, id).await?;
         if !options.is_empty() && input_type != AttributeInputType::Select {
             return Err(ServiceError::StateChanged(
                 "请先删除参数选项，再修改输入类型".to_owned(),
@@ -174,35 +197,88 @@ pub async fn update(
         }
     }
 
-    attribute::update_definition_fields(db, id, &name, input_type, is_required, sort_order)
-        .await?
-        .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
+    attribute::update_definition_fields(
+        &txn,
+        id,
+        &name,
+        input_type.clone(),
+        is_required,
+        sort_order,
+    )
+    .await?
+    .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
 
-    get_item(db, id).await
+    let item = get_item(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute.updated",
+        "attribute",
+        id,
+        serde_json::json!({
+            "category_id": current.category_id,
+            "old_name": current.name,
+            "new_name": name,
+            "old_input_type": input_type_text(&current.input_type),
+            "new_input_type": input_type_text(&input_type),
+            "old_is_required": current.is_required,
+            "new_is_required": is_required,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(item)
 }
 
-pub async fn delete(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
+pub async fn delete(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
     let id = parse_uuid(raw_id, "参数编号")?;
-    attribute::find_definition_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = attribute::find_definition_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
 
-    if attribute::count_product_values_for_definition(db, id).await? > 0 {
+    if attribute::count_product_values_for_definition(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged(
             "参数已被商品使用，不能删除".to_owned(),
         ));
     }
 
-    attribute::delete_definition(db, id).await?;
+    attribute::delete_definition(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute.deleted",
+        "attribute",
+        id,
+        serde_json::json!({
+            "category_id": current.category_id,
+            "name": current.name,
+            "input_type": input_type_text(&current.input_type),
+            "is_required": current.is_required,
+            "sort_order": current.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
 pub async fn create_option(
     db: &DatabaseConnection,
     input: CreateAttributeOptionInput,
+    audit_ctx: &AuditContext,
 ) -> Result<OptionModel, ServiceError> {
     let attribute_id = parse_uuid(&input.attribute_id, "参数编号")?;
-    let definition = attribute::find_definition_by_id(db, attribute_id)
+    let txn = db.begin().await?;
+    let definition = attribute::find_definition_by_id(&txn, attribute_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
 
@@ -217,32 +293,51 @@ pub async fn create_option(
         return Err(invalid_sort_order());
     }
 
-    if attribute::find_option_by_attribute_and_value(db, attribute_id, &value)
+    if attribute::find_option_by_attribute_and_value(&txn, attribute_id, &value)
         .await?
         .is_some()
     {
         return Err(ServiceError::Conflict("参数选项已存在".to_owned()));
     }
 
-    Ok(attribute::create_option(
-        db,
+    let created = attribute::create_option(
+        &txn,
         NewOption {
             id: Uuid::now_v7(),
             attribute_id,
-            value,
+            value: value.clone(),
             sort_order: input.sort_order,
         },
     )
-    .await?)
+    .await?;
+
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute_option.created",
+        "attribute_option",
+        created.id,
+        serde_json::json!({
+            "attribute_id": attribute_id,
+            "value": value,
+            "sort_order": input.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(created)
 }
 
 pub async fn update_option(
     db: &DatabaseConnection,
     raw_id: &str,
     input: UpdateAttributeOptionInput,
+    audit_ctx: &AuditContext,
 ) -> Result<OptionModel, ServiceError> {
     let id = parse_uuid(raw_id, "选项编号")?;
-    let current = attribute::find_option_by_id(db, id)
+    let txn = db.begin().await?;
+    let current = attribute::find_option_by_id(&txn, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数选项不存在".to_owned()))?;
 
@@ -257,7 +352,8 @@ pub async fn update_option(
 
     if value != current.value {
         if let Some(existing) =
-            attribute::find_option_by_attribute_and_value(db, current.attribute_id, &value).await?
+            attribute::find_option_by_attribute_and_value(&txn, current.attribute_id, &value)
+                .await?
         {
             if existing.id != id {
                 return Err(ServiceError::Conflict("参数选项已存在".to_owned()));
@@ -265,28 +361,67 @@ pub async fn update_option(
         }
     }
 
-    attribute::update_option_fields(db, id, &value, sort_order)
-        .await?
-        .ok_or_else(|| ServiceError::StateChanged("参数选项不存在".to_owned()))
-}
-
-pub async fn delete_option(db: &DatabaseConnection, raw_id: &str) -> Result<(), ServiceError> {
-    let id = parse_uuid(raw_id, "选项编号")?;
-    attribute::find_option_by_id(db, id)
+    let updated = attribute::update_option_fields(&txn, id, &value, sort_order)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数选项不存在".to_owned()))?;
 
-    if attribute::count_product_values_for_option(db, id).await? > 0 {
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute_option.updated",
+        "attribute_option",
+        id,
+        serde_json::json!({
+            "attribute_id": current.attribute_id,
+            "old_value": current.value,
+            "new_value": value,
+            "old_sort_order": current.sort_order,
+            "new_sort_order": sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
+    Ok(updated)
+}
+
+pub async fn delete_option(
+    db: &DatabaseConnection,
+    raw_id: &str,
+    audit_ctx: &AuditContext,
+) -> Result<(), ServiceError> {
+    let id = parse_uuid(raw_id, "选项编号")?;
+    let txn = db.begin().await?;
+    let current = attribute::find_option_by_id(&txn, id)
+        .await?
+        .ok_or_else(|| ServiceError::StateChanged("参数选项不存在".to_owned()))?;
+
+    if attribute::count_product_values_for_option(&txn, id).await? > 0 {
         return Err(ServiceError::StateChanged(
             "参数选项已被商品使用，不能删除".to_owned(),
         ));
     }
 
-    attribute::delete_option(db, id).await?;
+    attribute::delete_option(&txn, id).await?;
+    audit::record(
+        &txn,
+        audit_ctx,
+        "operator.attribute_option.deleted",
+        "attribute_option",
+        id,
+        serde_json::json!({
+            "attribute_id": current.attribute_id,
+            "value": current.value,
+            "sort_order": current.sort_order,
+        }),
+    )
+    .await?;
+
+    txn.commit().await?;
     Ok(())
 }
 
-async fn get_item(db: &DatabaseConnection, id: Uuid) -> Result<AttributeItem, ServiceError> {
+async fn get_item<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<AttributeItem, ServiceError> {
     let definition = attribute::find_definition_by_id(db, id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("参数不存在".to_owned()))?;
@@ -339,4 +474,12 @@ fn parse_uuid(raw: &str, label: &str) -> Result<Uuid, ServiceError> {
 
 fn invalid_sort_order() -> ServiceError {
     ServiceError::InvalidParams("排序值不能为负".to_owned())
+}
+
+fn input_type_text(input_type: &AttributeInputType) -> &'static str {
+    match input_type {
+        AttributeInputType::Text => "text",
+        AttributeInputType::Number => "number",
+        AttributeInputType::Select => "select",
+    }
 }

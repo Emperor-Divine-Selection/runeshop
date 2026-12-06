@@ -1,6 +1,6 @@
 use tonic::{Request, Response, Status};
 
-use super::common::{ok_status, to_business_status, to_transport_status};
+use super::common::{audit_context, ok_status, to_business_status, to_transport_status};
 use super::{
     AttributeItem, AttributeOptionItem, CreateAttributeOptionRequest,
     CreateAttributeOptionResponse, CreateAttributeRequest, CreateAttributeResponse,
@@ -43,6 +43,7 @@ pub async fn create_attribute(
     state: &CatalogState,
     request: Request<CreateAttributeRequest>,
 ) -> Result<Response<CreateAttributeResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = attribute_service::create(
         &state.db,
@@ -53,6 +54,7 @@ pub async fn create_attribute(
             is_required: input.is_required,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -75,6 +77,7 @@ pub async fn update_attribute(
     state: &CatalogState,
     request: Request<UpdateAttributeRequest>,
 ) -> Result<Response<UpdateAttributeResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = attribute_service::update(
         &state.db,
@@ -85,6 +88,7 @@ pub async fn update_attribute(
             is_required: input.is_required,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -107,8 +111,9 @@ pub async fn delete_attribute(
     state: &CatalogState,
     request: Request<DeleteAttributeRequest>,
 ) -> Result<Response<DeleteAttributeResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = attribute_service::delete(&state.db, &input.attribute_id).await;
+    let result = attribute_service::delete(&state.db, &input.attribute_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteAttributeResponse {
@@ -127,6 +132,7 @@ pub async fn create_attribute_option(
     state: &CatalogState,
     request: Request<CreateAttributeOptionRequest>,
 ) -> Result<Response<CreateAttributeOptionResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = attribute_service::create_option(
         &state.db,
@@ -135,6 +141,7 @@ pub async fn create_attribute_option(
             value: input.value,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -157,6 +164,7 @@ pub async fn update_attribute_option(
     state: &CatalogState,
     request: Request<UpdateAttributeOptionRequest>,
 ) -> Result<Response<UpdateAttributeOptionResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
     let result = attribute_service::update_option(
         &state.db,
@@ -165,6 +173,7 @@ pub async fn update_attribute_option(
             value: input.value,
             sort_order: input.sort_order,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -187,8 +196,9 @@ pub async fn delete_attribute_option(
     state: &CatalogState,
     request: Request<DeleteAttributeOptionRequest>,
 ) -> Result<Response<DeleteAttributeOptionResponse>, Status> {
+    let audit_ctx = audit_context(request.metadata())?;
     let input = request.into_inner();
-    let result = attribute_service::delete_option(&state.db, &input.option_id).await;
+    let result = attribute_service::delete_option(&state.db, &input.option_id, &audit_ctx).await;
 
     match result {
         Ok(()) => Ok(Response::new(DeleteAttributeOptionResponse {

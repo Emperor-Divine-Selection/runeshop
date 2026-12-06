@@ -1,4 +1,8 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::HeaderMap,
+};
 use common::response::Meta;
 use serde::{Deserialize, Serialize};
 
@@ -8,13 +12,15 @@ use crate::{
         BrandItem, CreateBrandRequest, DeleteBrandRequest, ListBrandsRequest,
         SetBrandStatusRequest, UpdateBrandRequest, UploadBrandLogoRequest,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::{ApiBytes, ApiJson, ApiQuery},
     transport::response::Envelope,
 };
 
-use super::DEFAULT_PAGE_SIZE;
+use super::{DEFAULT_PAGE_SIZE, attach_audit_metadata};
 
 #[derive(Deserialize)]
 pub struct BrandListQuery {
@@ -88,13 +94,17 @@ pub struct CreateBrandBody {
 
 pub async fn create_brand(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<CreateBrandBody>,
 ) -> Result<Envelope<BrandReply>, ApiError> {
-    let request = tonic::Request::new(CreateBrandRequest {
+    let mut request = tonic::Request::new(CreateBrandRequest {
         name: body.name,
         logo_key: body.logo_key.unwrap_or_default(),
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -137,15 +147,19 @@ pub struct UpdateBrandBody {
 
 pub async fn update_brand(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(brand_id): Path<String>,
     ApiJson(body): ApiJson<UpdateBrandBody>,
 ) -> Result<Envelope<BrandReply>, ApiError> {
-    let request = tonic::Request::new(UpdateBrandRequest {
+    let mut request = tonic::Request::new(UpdateBrandRequest {
         brand_id,
         name: body.name,
         logo_key: body.logo_key,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -159,27 +173,37 @@ pub async fn update_brand(
 
 pub async fn enable_brand(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(brand_id): Path<String>,
 ) -> Result<Envelope<BrandReply>, ApiError> {
-    set_brand_status(state, brand_id, "active").await
+    set_brand_status(state, &current, ip, &headers, brand_id, "active").await
 }
 
 pub async fn disable_brand(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(brand_id): Path<String>,
 ) -> Result<Envelope<BrandReply>, ApiError> {
-    set_brand_status(state, brand_id, "disabled").await
+    set_brand_status(state, &current, ip, &headers, brand_id, "disabled").await
 }
 
 async fn set_brand_status(
     state: GatewayState,
+    current: &CurrentUser,
+    ip: Option<std::net::IpAddr>,
+    headers: &HeaderMap,
     brand_id: String,
     brand_status: &str,
 ) -> Result<Envelope<BrandReply>, ApiError> {
-    let request = tonic::Request::new(SetBrandStatusRequest {
+    let mut request = tonic::Request::new(SetBrandStatusRequest {
         brand_id,
         brand_status: brand_status.to_owned(),
     });
+    attach_audit_metadata(&mut request, current, ip, headers);
 
     let reply = state
         .catalog
@@ -193,9 +217,13 @@ async fn set_brand_status(
 
 pub async fn delete_brand(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(brand_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteBrandRequest { brand_id });
+    let mut request = tonic::Request::new(DeleteBrandRequest { brand_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

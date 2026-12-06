@@ -1,4 +1,8 @@
-use axum::extract::{Path, State};
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::HeaderMap,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -8,11 +12,15 @@ use crate::{
         DeleteAttributeOptionRequest, DeleteAttributeRequest, ListAttributesRequest,
         UpdateAttributeOptionRequest, UpdateAttributeRequest,
     },
+    middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
+
+use super::attach_audit_metadata;
 
 #[derive(Serialize)]
 pub struct AttributeOptionReply {
@@ -83,16 +91,20 @@ pub struct CreateAttributeBody {
 
 pub async fn create_attribute(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(category_id): Path<String>,
     ApiJson(body): ApiJson<CreateAttributeBody>,
 ) -> Result<Envelope<AttributeReply>, ApiError> {
-    let request = tonic::Request::new(CreateAttributeRequest {
+    let mut request = tonic::Request::new(CreateAttributeRequest {
         category_id,
         name: body.name,
         input_type: body.input_type,
         is_required: body.is_required,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -118,16 +130,20 @@ pub struct UpdateAttributeBody {
 
 pub async fn update_attribute(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(attribute_id): Path<String>,
     ApiJson(body): ApiJson<UpdateAttributeBody>,
 ) -> Result<Envelope<AttributeReply>, ApiError> {
-    let request = tonic::Request::new(UpdateAttributeRequest {
+    let mut request = tonic::Request::new(UpdateAttributeRequest {
         attribute_id,
         name: body.name,
         input_type: body.input_type,
         is_required: body.is_required,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -141,9 +157,13 @@ pub async fn update_attribute(
 
 pub async fn delete_attribute(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(attribute_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteAttributeRequest { attribute_id });
+    let mut request = tonic::Request::new(DeleteAttributeRequest { attribute_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -176,14 +196,18 @@ pub struct CreateAttributeOptionBody {
 
 pub async fn create_attribute_option(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(attribute_id): Path<String>,
     ApiJson(body): ApiJson<CreateAttributeOptionBody>,
 ) -> Result<Envelope<AttributeOptionReply>, ApiError> {
-    let request = tonic::Request::new(CreateAttributeOptionRequest {
+    let mut request = tonic::Request::new(CreateAttributeOptionRequest {
         attribute_id,
         value: body.value,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -205,14 +229,18 @@ pub struct UpdateAttributeOptionBody {
 
 pub async fn update_attribute_option(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(option_id): Path<String>,
     ApiJson(body): ApiJson<UpdateAttributeOptionBody>,
 ) -> Result<Envelope<AttributeOptionReply>, ApiError> {
-    let request = tonic::Request::new(UpdateAttributeOptionRequest {
+    let mut request = tonic::Request::new(UpdateAttributeOptionRequest {
         option_id,
         value: body.value,
         sort_order: body.sort_order,
     });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -226,9 +254,13 @@ pub async fn update_attribute_option(
 
 pub async fn delete_attribute_option(
     State(state): State<GatewayState>,
+    Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(option_id): Path<String>,
 ) -> Result<Envelope<()>, ApiError> {
-    let request = tonic::Request::new(DeleteAttributeOptionRequest { option_id });
+    let mut request = tonic::Request::new(DeleteAttributeOptionRequest { option_id });
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
