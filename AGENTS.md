@@ -1401,6 +1401,11 @@ grpc/（协议层） → service/（业务规则） → store/（SQL） → mode
 catalog 的 `grpc/` 再按领域拆：`service.rs` 只做 CatalogService 的转发，
 `product/`、`category.rs`、`brand.rs`、`spec.rs`、`attribute.rs` 各管一块。
 
+catalog 的 `service/product.rs` 已拆成 `service/product/`：
+`create / edit / sku / lifecycle / moderation / read / public` 按操作分文件，
+`build / support / validate / types` 放共用类型和校验；`mod.rs` 只做模块声明和 re-export，
+外部仍用 `service::product::xxx`。这是第一个域化试点，验证后再推广到 identity。
+
 crate 级：`common ← identity / catalog / order / gateway`；`gateway → 全部`；
 **identity / catalog / order 之间零依赖**，需要协作一律走 gRPC。
 

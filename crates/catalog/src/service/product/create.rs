@@ -1,0 +1,55 @@
+use sea_orm::{DatabaseConnection, TransactionTrait};
+use uuid::Uuid;
+
+use crate::model::products::Model;
+use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::service::error::ServiceError;
+use crate::store::product::{self, NewProduct};
+use crate::store::{product_attribute_value, product_image, product_sku, sku_spec_value};
+
+use super::build::{build_attributes, build_images, build_skus};
+use super::support::{normalize_name, normalize_optional, normalize_subtitle};
+use super::types::CreateProductInput;
+use super::validate::{validate_brand, validate_category};
+
+pub async fn create_product(
+    db: &DatabaseConnection,
+    shop_id: Uuid,
+    input: CreateProductInput,
+) -> Result<Model, ServiceError> {
+    let txn = db.begin().await?;
+
+    let category_id = validate_category(&txn, &input.category_id).await?;
+    let brand_id = validate_brand(&txn, input.brand_id).await?;
+    let name = normalize_name(&input.name)?;
+    let subtitle = normalize_subtitle(input.subtitle)?;
+    let description = normalize_optional(input.description);
+
+    let product_id = Uuid::now_v7();
+    let images = build_images(shop_id, product_id, input.images)?;
+    let sku_insert = build_skus(&txn, product_id, input.skus).await?;
+    let attributes = build_attributes(&txn, product_id, category_id, input.attributes).await?;
+
+    let product = product::create(
+        &txn,
+        NewProduct {
+            id: product_id,
+            shop_id,
+            category_id,
+            brand_id,
+            name,
+            subtitle,
+            description,
+            status: ProductStatus::Draft,
+        },
+    )
+    .await?;
+
+    product_image::create_many(&txn, images).await?;
+    product_sku::create_many(&txn, sku_insert.skus).await?;
+    sku_spec_value::create_many(&txn, sku_insert.spec_values).await?;
+    product_attribute_value::create_many(&txn, attributes).await?;
+
+    txn.commit().await?;
+    Ok(product)
+}
