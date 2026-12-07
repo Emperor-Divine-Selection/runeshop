@@ -1414,6 +1414,10 @@ catalog 的 `grpc/product/` 同样按操作拆成 `write / lifecycle / moderatio
 `create / update / sku / lifecycle / read / upload / types / mapping`。
 两处都由 `mod.rs` re-export，外部调用路径不变。
 
+gateway 的 `router/operator.rs` 已拆成 `router/operator/`：
+`auth / application / merchant / shop / catalog / account / product / audit` 各管一组路由，
+`shared.rs` 放 `guarded` / `guarded_many`；`mod.rs` 只负责 merge。
+
 crate 级：`common ← identity / catalog / order / gateway`；`gateway → 全部`；
 **identity / catalog / order 之间零依赖**，需要协作一律走 gRPC。
 

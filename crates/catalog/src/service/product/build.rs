@@ -15,7 +15,7 @@ use super::support::{make_signature, normalize_optional, parse_number, parse_uui
 use super::types::{CreateProductAttributeInput, CreateProductImageInput, CreateProductSkuInput};
 use super::{MAX_IMAGE_KEY_CHARS, MAX_SKU_CODE_CHARS};
 
-pub(super) fn build_images(
+pub fn build_images(
     shop_id: Uuid,
     product_id: Uuid,
     inputs: Vec<CreateProductImageInput>,
@@ -70,19 +70,19 @@ pub(super) fn build_images(
     Ok(images)
 }
 
-pub(super) struct ParsedSku {
-    pub(super) sku_code: Option<String>,
-    pub(super) spec_value_ids: Vec<Uuid>,
-    pub(super) price_cents: i32,
-    pub(super) original_price_cents: Option<i32>,
+pub struct ParsedSku {
+    pub sku_code: Option<String>,
+    pub spec_value_ids: Vec<Uuid>,
+    pub price_cents: i32,
+    pub original_price_cents: Option<i32>,
 }
 
-pub(super) struct SkuInsert {
-    pub(super) skus: Vec<NewProductSku>,
-    pub(super) spec_values: Vec<NewSkuSpecValue>,
+pub struct SkuInsert {
+    pub skus: Vec<NewProductSku>,
+    pub spec_values: Vec<NewSkuSpecValue>,
 }
 
-pub(super) fn parse_sku_inputs(
+pub fn parse_sku_inputs(
     inputs: Vec<CreateProductSkuInput>,
 ) -> Result<Vec<ParsedSku>, ServiceError> {
     if inputs.is_empty() {
@@ -125,7 +125,7 @@ pub(super) fn parse_sku_inputs(
     Ok(parsed)
 }
 
-pub(super) async fn build_skus<C: ConnectionTrait>(
+pub async fn build_skus<C: ConnectionTrait>(
     db: &C,
     product_id: Uuid,
     inputs: Vec<CreateProductSkuInput>,
@@ -209,13 +209,13 @@ pub(super) async fn build_skus<C: ConnectionTrait>(
     })
 }
 
-pub(super) struct ParsedAttribute {
+pub struct ParsedAttribute {
     attribute_id: Uuid,
     option_id: Option<Uuid>,
     value_text: Option<String>,
 }
 
-pub(super) fn parse_attribute_inputs(
+pub fn parse_attribute_inputs(
     inputs: Vec<CreateProductAttributeInput>,
 ) -> Result<Vec<ParsedAttribute>, ServiceError> {
     let mut parsed = Vec::with_capacity(inputs.len());
@@ -242,7 +242,7 @@ pub(super) fn parse_attribute_inputs(
     Ok(parsed)
 }
 
-pub(super) async fn build_attributes<C: ConnectionTrait>(
+pub async fn build_attributes<C: ConnectionTrait>(
     db: &C,
     product_id: Uuid,
     category_id: Uuid,

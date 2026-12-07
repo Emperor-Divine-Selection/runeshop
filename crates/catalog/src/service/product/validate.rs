@@ -13,7 +13,7 @@ use crate::store::{
 
 use super::support::{normalize_optional, parse_uuid};
 
-pub(super) async fn validate_publishable<C: ConnectionTrait>(
+pub async fn validate_publishable<C: ConnectionTrait>(
     db: &C,
     product: &Model,
 ) -> Result<(), ServiceError> {
@@ -69,7 +69,7 @@ pub(super) async fn validate_publishable<C: ConnectionTrait>(
     Ok(())
 }
 
-pub(super) async fn validate_category<C: ConnectionTrait>(
+pub async fn validate_category<C: ConnectionTrait>(
     db: &C,
     raw: &str,
 ) -> Result<Uuid, ServiceError> {
@@ -94,7 +94,7 @@ pub(super) async fn validate_category<C: ConnectionTrait>(
     Ok(category_id)
 }
 
-pub(super) async fn validate_brand<C: ConnectionTrait>(
+pub async fn validate_brand<C: ConnectionTrait>(
     db: &C,
     raw: Option<String>,
 ) -> Result<Option<Uuid>, ServiceError> {

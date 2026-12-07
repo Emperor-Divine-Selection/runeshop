@@ -8,7 +8,7 @@ use super::types::{
     ProductDetailReply, ProductSkuReply, ProductSpecValueReply,
 };
 
-pub(super) fn product_detail_response(
+pub fn product_detail_response(
     status: Option<crate::grpc::catalog::BusinessStatus>,
     product: Option<MerchantProductDetail>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {

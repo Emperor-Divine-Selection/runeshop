@@ -6,7 +6,7 @@ use crate::service::error::ServiceError;
 use crate::store::shop;
 
 /// 店铺冻结 = 整店停业；商户登录 / 取资料 / 权限接口都走这里。
-pub(super) async fn ensure_shop_active<C: ConnectionTrait>(
+pub async fn ensure_shop_active<C: ConnectionTrait>(
     db: &C,
     shop_id: Uuid,
 ) -> Result<(), ServiceError> {

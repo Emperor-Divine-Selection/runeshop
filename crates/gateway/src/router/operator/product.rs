@@ -1,0 +1,45 @@
+use super::shared::*;
+
+pub fn routes(state: GatewayState) -> Router<GatewayState> {
+    Router::new()
+        .route(
+            "/operator/products",
+            guarded(
+                get(operator::list_products),
+                &state,
+                permission::operator::PRODUCT_VIEW,
+            ),
+        )
+        .route(
+            "/operator/products/{id}",
+            guarded(
+                get(operator::get_product),
+                &state,
+                permission::operator::PRODUCT_VIEW,
+            ),
+        )
+        .route(
+            "/operator/products/{id}/force-off-shelf",
+            guarded(
+                post(operator::force_off_shelf),
+                &state,
+                permission::operator::PRODUCT_FORCE_OFF_SHELF,
+            ),
+        )
+        .route(
+            "/operator/products/{id}/moderation-logs",
+            guarded(
+                get(operator::list_moderation_logs),
+                &state,
+                permission::operator::PRODUCT_VIEW,
+            ),
+        )
+        .route(
+            "/operator/products/{id}/allow-publish",
+            guarded(
+                post(operator::allow_publish),
+                &state,
+                permission::operator::PRODUCT_ALLOW_PUBLISH,
+            ),
+        )
+}

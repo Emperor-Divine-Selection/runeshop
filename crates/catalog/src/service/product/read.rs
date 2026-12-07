@@ -239,7 +239,7 @@ async fn build_product_detail(
     })
 }
 
-pub(super) async fn build_sku_details<C: ConnectionTrait>(
+pub async fn build_sku_details<C: ConnectionTrait>(
     db: &C,
     skus: Vec<crate::model::product_skus::Model>,
 ) -> Result<Vec<ProductSkuDetail>, ServiceError> {
@@ -317,7 +317,7 @@ pub(super) async fn build_sku_details<C: ConnectionTrait>(
     Ok(details)
 }
 
-pub(super) async fn build_attribute_details<C: ConnectionTrait>(
+pub async fn build_attribute_details<C: ConnectionTrait>(
     db: &C,
     category_id: Uuid,
     values: Vec<crate::model::product_attribute_values::Model>,

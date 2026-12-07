@@ -4,7 +4,7 @@ use crate::service::product::{
     CreateProductAttributeInput, CreateProductImageInput, CreateProductSkuInput,
 };
 
-pub(super) fn to_image_input(image: CreateProductImage) -> CreateProductImageInput {
+pub fn to_image_input(image: CreateProductImage) -> CreateProductImageInput {
     CreateProductImageInput {
         image_key: image.image_key,
         sort_order: image.sort_order,
@@ -12,7 +12,7 @@ pub(super) fn to_image_input(image: CreateProductImage) -> CreateProductImageInp
     }
 }
 
-pub(super) fn to_sku_input(sku: CreateProductSku) -> CreateProductSkuInput {
+pub fn to_sku_input(sku: CreateProductSku) -> CreateProductSkuInput {
     CreateProductSkuInput {
         sku_code: non_empty(sku.sku_code),
         spec_value_ids: sku.spec_value_ids,
@@ -21,7 +21,7 @@ pub(super) fn to_sku_input(sku: CreateProductSku) -> CreateProductSkuInput {
     }
 }
 
-pub(super) fn to_attribute_input(attribute: CreateProductAttribute) -> CreateProductAttributeInput {
+pub fn to_attribute_input(attribute: CreateProductAttribute) -> CreateProductAttributeInput {
     CreateProductAttributeInput {
         attribute_id: attribute.attribute_id,
         option_id: non_empty(attribute.option_id),
