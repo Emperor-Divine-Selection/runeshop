@@ -1403,7 +1403,11 @@ catalog 的 `grpc/` 再按领域拆：`service.rs` 只做 CatalogService 的转�
 catalog 的 `service/product.rs` 已拆成 `service/product/`：
 `create / edit / sku / lifecycle / moderation / read / public` 按操作分文件，
 `build / support / validate / types` 放共用类型和校验；`mod.rs` 只做模块声明和 re-export，
-外部仍用 `service::product::xxx`。这是第一个域化试点，验证后再推广到 identity。
+外部仍用 `service::product::xxx`。
+
+identity 的 `service/application.rs` / `service/merchant.rs` 也已拆成子目录：
+`application/{submit,list,review,invite}`、`merchant/{auth,profile,admin,support}`；
+`mod.rs` 只做 re-export，外部仍用 `service::application::xxx` / `service::merchant::xxx`。
 
 catalog 的 `grpc/product/` 同样按操作拆成 `write / lifecycle / moderation / read / upload / convert`，
 加上原有的 `mapping / public`；gateway 的 `handler/merchant/product/` 拆成
