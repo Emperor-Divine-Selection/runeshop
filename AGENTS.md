@@ -94,18 +94,17 @@
 - 商家端字典读取：类目树 / 参数 / 品牌 / 规格组
 - 列表搜索：入驻申请 / 商户 / 店铺 / 商品 / 员工（关键字大小写不敏感）
 - identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
-- operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
+- operator 前端（NSH）：登录 / 入驻审核 / 商户 / 店铺 / 商品字典 / 类目参数 / 商品监管 / 角色组 / 运营账号 / 审计；`nsh check` + 57 个 web 测试
+- merchant 前端（NSH）：认证 / 店铺资料 / 商品全链路 / 员工 / 角色组；审计进行中
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
 
 **还不能用**
 
 - order：库存、下单、取消、支付
 - 店铺可见性投影对账（identity 全量重建）
-- 运营商品监管：全平台商品列表 / 详情 / 强制下架
-- merchant 前端：设密页 `/setup?token=...`、登录页
 - storefront
 
-**下一步**：商户员工 / 权限（§16 第 5.8 项），之后库存 + 读聚合；投影对账作为异步收尾。
+**下一步**：运营端 / 商家端整体手工验收，之后库存 + 读聚合；投影对账作为异步收尾。
 
 ### 0.1 时间线（只记改口径的节点）
 
@@ -1628,13 +1627,13 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 
 ## 17. 前端（独立仓库）
 
-都是独立仓库，包管理一律 **bun**；目前只有 `operator/` 开工。
+都是独立仓库，包管理一律 **bun**；`operator/` 和 `merchant/` 都已开工，`storefront/` 尚未开始。
 
 | 目录 | 是什么 | 技术栈 | 状态 |
 |---|---|---|---|
 | `runeshop/` | **后端：gateway + 三个内部服务** | Rust + axum（gateway）/ tonic（gRPC）+ PG 17 + Valkey 8 | 开发中 |
-| `operator/` | 运营后台 | **NSH 0.7.2（TSX）** + Tailwind；web target 静态 CSR | 登录 + 审核列表 + 详情 + 通过/拒绝已完成（`d842335`）；设密页属于商户端，未做 |
-| `merchant/` | 商家中心 | 原计划 Vue 3.5 + Vite + Naive UI + Tailwind v4 + Pinia | 未开工 |
+| `operator/` | 运营后台 | **NSH 0.7.2（TSX）** + Tailwind；web target 静态 CSR | 认证、审核、商户、店铺、字典、类目参数、商品监管、角色组、运营账号、审计已完成 |
+| `merchant/` | 商家中心 | **NSH 0.7.2（TSX）** + Tailwind；web target 静态 CSR | 认证、店铺资料、商品全链路、员工、角色组已完成；审计进行中 |
 | `storefront/` | 用户端商店 | 原计划 Nuxt 4（SSR）+ Tailwind v4 + Pinia + Lucide | 未开工 |
 
 | 项目 | 端口 | 调性 |
@@ -1645,7 +1644,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 
 NSH 自己的 dev server 在 `8790`；`5173` 是开发用的同源入口，见 §17.1。
 
-### 17.1 operator（NSH）开发链路
+### 17.1 operator / merchant（NSH）开发链路
 
 NSH 的 web target 有一个硬限制：**fetch 只给页面同源发 Cookie**（等价 `credentials: same-origin`），
 `credentials: "include"` 不能依赖。所以开发期不能靠 CORS，必须同源代理：
@@ -1690,9 +1689,10 @@ http://localhost:5173 {
 | Cookie 名 | 按端区分：`session_customer` / `session_merchant` / `session_operator` | 浏览器不按端口隔离，同名会互相覆盖（踩坑 105） |
 | SSR 取数据 | `$fetch(url, { headers: useRequestHeaders(['cookie']) })` | 服务端没有浏览器自动带 Cookie（踩坑 106） |
 
-- `operator/` 已接后端：登录 / `/me` / 登出 / 审核列表 / 详情 / 通过 / 拒绝（`d842335`）
-- `merchant/` / `storefront/` 还没开工，别去旧仓库里「修」
-- 前端没有「路由守卫读 token」：登录态靠 `/auth/me` 探一次（operator 是 `/operator/auth/me`）
+- `operator/` 已接后端：认证、入驻审核、商户、店铺、商品字典、类目参数、商品监管、角色组、运营账号、审计
+- `merchant/` 已接后端：认证、店铺资料、商品全链路、员工、角色组；审计进行中
+- `storefront/` 还没开工，别去旧仓库里「修」
+- 两端都没有「路由守卫读 token」：登录态靠 `/auth/me` 探一次（operator 是 `/operator/auth/me`，merchant 是 `/merchant/auth/me`）
 
 **storefront 视觉五条硬约束**
 
