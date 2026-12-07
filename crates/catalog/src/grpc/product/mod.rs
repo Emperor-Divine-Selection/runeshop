@@ -425,6 +425,7 @@ pub async fn list_merchant_products(
         ListProductsInput {
             status: non_empty(input.status),
             archived: Some(input.archived),
+            keyword: non_empty(input.keyword),
             page: input.page,
             page_size: input.page_size,
         },
@@ -515,6 +516,7 @@ pub async fn list_operator_products(
             status: non_empty(input.status),
             shop_id: non_empty(input.shop_id),
             archived: input.archived,
+            keyword: non_empty(input.keyword),
             page: input.page,
             page_size: input.page_size,
         },

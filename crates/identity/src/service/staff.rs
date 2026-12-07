@@ -10,11 +10,11 @@ use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::{MerchantStatus, PermissionScope};
 use crate::service::credential::session::SessionStore;
 use crate::service::error::ServiceError;
-use crate::service::normalize::{normalize_email, normalize_username};
+use crate::service::normalize::{normalize_email, normalize_keyword, normalize_username};
 use crate::service::role::{AuditContext, parse_uuid, write_audit};
 use crate::service::validate::{validate_email, validate_password, validate_username};
 use crate::store::error::StoreError;
-use crate::store::merchant::{self, NewMerchant};
+use crate::store::merchant::{self, NewMerchant, StaffStatusFilter};
 use crate::store::merchant_role;
 
 #[derive(Debug)]
@@ -44,14 +44,26 @@ pub struct CreateStaffInput {
 pub async fn list(
     db: &DatabaseConnection,
     shop_id: Uuid,
+    status: Option<String>,
+    keyword: Option<String>,
     page: u32,
     page_size: u32,
 ) -> Result<StaffPage, ServiceError> {
     let page = page.max(1);
     let page_size = page_size.clamp(1, 100);
 
+    let status = match normalize_keyword(status).as_deref() {
+        None => None,
+        Some("pending") => Some(StaffStatusFilter::Pending),
+        Some("active") => Some(StaffStatusFilter::Active),
+        Some("disabled") => Some(StaffStatusFilter::Disabled),
+        Some(_) => return Err(ServiceError::InvalidParams("状态值不正确".to_owned())),
+    };
+    let keyword = normalize_keyword(keyword);
+
     let (rows, total) =
-        merchant::list_by_shop_page(db, shop_id, page as u64, page_size as u64).await?;
+        merchant::list_by_shop_page(db, shop_id, status, keyword, page as u64, page_size as u64)
+            .await?;
 
     let role_ids = rows
         .iter()

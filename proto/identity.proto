@@ -407,6 +407,7 @@ message ListMerchantApplicationsRequest {
   ApplicationStatus status    = 1;   // UNSPECIFIED = 全部
   uint32            page      = 2;
   uint32            page_size = 3;
+  string            keyword   = 4;   // 店铺名 / 用户名 / 邮箱，空串 = 不筛
 }
 
 message ListMerchantApplicationsResponse {
@@ -430,6 +431,7 @@ message ListShopsRequest {
   ShopStatus status    = 1; // UNSPECIFIED = 全部
   uint32     page      = 2;
   uint32     page_size = 3;
+  string     keyword   = 4; // 店名 / 简介，空串 = 不筛
 }
 
 message ShopSummary {
@@ -621,6 +623,8 @@ message ListMerchantStaffRequest {
   string shop_id   = 1;
   uint32 page      = 2;
   uint32 page_size = 3;
+  string status    = 4; // pending / active / disabled，空串 = 全部
+  string keyword   = 5; // 用户名 / 邮箱 / 昵称
 }
 
 message MerchantStaffItem {
@@ -857,6 +861,8 @@ message ListMerchantsRequest {
   MerchantStatus status    = 1; // UNSPECIFIED = 全部
   uint32         page      = 2;
   uint32         page_size = 3;
+  string         keyword   = 4; // 用户名 / 邮箱 / 昵称 / 店铺名
+  string         role      = 5; // owner / staff，空串 = 全部
 }
 
 message MerchantListItem {

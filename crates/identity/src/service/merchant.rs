@@ -16,7 +16,7 @@ use crate::service::credential::{
     token::generate_token,
 };
 use crate::service::error::ServiceError;
-use crate::service::normalize::normalize_username;
+use crate::service::normalize::{normalize_keyword, normalize_username};
 use crate::service::role::{AuditContext, write_audit};
 use crate::service::validate::{password_too_long, validate_nickname, validate_password};
 use crate::store::login_audit;
@@ -289,13 +289,49 @@ pub async fn set_operator_merchant_status(
 pub async fn list_all<C: ConnectionTrait>(
     db: &C,
     status: Option<MerchantStatus>,
+    keyword: Option<String>,
+    role: Option<String>,
     page: u32,
     page_size: u32,
 ) -> Result<MerchantPage, ServiceError> {
     let page = page.max(1);
     let page_size = page_size.clamp(1, 100);
+    let keyword = normalize_keyword(keyword);
 
-    let (rows, total) = list_page(db, status, page as u64, page_size as u64).await?;
+    let role_filter = match normalize_keyword(role).as_deref() {
+        None => None,
+        Some("owner") => Some(true),
+        Some("staff") => Some(false),
+        Some(_) => {
+            return Err(ServiceError::InvalidParams(
+                "角色筛选值不正确，只能是 owner 或 staff".to_owned(),
+            ));
+        }
+    };
+    let owner_role_id = if role_filter.is_some() {
+        merchant_role::find_builtin_by_code(db, "owner")
+            .await?
+            .map(|role| role.id)
+    } else {
+        None
+    };
+    let (role_id, exclude_role_id) = match (role_filter, owner_role_id) {
+        (Some(true), Some(owner_role_id)) => (Some(owner_role_id), None),
+        (Some(false), Some(owner_role_id)) => (None, Some(owner_role_id)),
+        (Some(_), None) => return Err(ServiceError::Internal("缺少 owner 角色".to_owned())),
+        (None, _) => (None, None),
+    };
+
+    let (rows, total) = list_page(
+        db,
+        status,
+        keyword,
+        role_id,
+        exclude_role_id,
+        page as u64,
+        page_size as u64,
+    )
+    .await?;
 
     let role_ids: Vec<Uuid> = rows.iter().map(|(merchant, _)| merchant.role_id).collect();
     let roles = merchant_role::find_by_ids(db, &role_ids).await?;

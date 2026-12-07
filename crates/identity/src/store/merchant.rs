@@ -1,14 +1,15 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder, QuerySelect,
 };
 use uuid::Uuid;
 
 use crate::model::merchants::{ActiveModel, Column, Model};
 use crate::model::prelude::{Merchants, Shops};
 use crate::model::sea_orm_active_enums::MerchantStatus;
+use crate::model::shops::Column as ShopColumn;
 use crate::model::shops::Model as ShopModel;
 use crate::store::error::StoreError;
 
@@ -73,14 +74,52 @@ pub async fn count_by_role<C: ConnectionTrait>(db: &C, role_id: Uuid) -> Result<
 }
 
 /// 本店账号列表：店主 + 员工，按创建时间倒序；带 `id` 做 tiebreaker。
+/// 员工列表的状态筛选；和 `staff_status` 的展示值一一对应。
+#[derive(Debug, Clone, Copy)]
+pub enum StaffStatusFilter {
+    Pending,
+    Active,
+    Disabled,
+}
+
 pub async fn list_by_shop_page<C: ConnectionTrait>(
     db: &C,
     shop_id: Uuid,
+    status: Option<StaffStatusFilter>,
+    keyword: Option<String>,
     page: u64,
     page_size: u64,
 ) -> Result<(Vec<Model>, u64), StoreError> {
-    let query = Merchants::find()
-        .filter(Column::ShopId.eq(shop_id))
+    let mut query = Merchants::find().filter(Column::ShopId.eq(shop_id));
+
+    match status {
+        Some(StaffStatusFilter::Pending) => {
+            query = query.filter(Column::PasswordHash.is_null());
+        }
+        Some(StaffStatusFilter::Active) => {
+            query = query
+                .filter(Column::PasswordHash.is_not_null())
+                .filter(Column::Status.eq(MerchantStatus::Active));
+        }
+        Some(StaffStatusFilter::Disabled) => {
+            query = query
+                .filter(Column::PasswordHash.is_not_null())
+                .filter(Column::Status.eq(MerchantStatus::Frozen));
+        }
+        None => {}
+    }
+
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        let pattern = format!("%{keyword}%");
+        query = query.filter(
+            Condition::any()
+                .add(Column::Username.ilike(pattern.clone()))
+                .add(Column::Email.ilike(pattern.clone()))
+                .add(Column::Nickname.ilike(pattern)),
+        );
+    }
+
+    let query = query
         .order_by_desc(Column::CreatedAt)
         .order_by_desc(Column::Id);
 
@@ -230,10 +269,13 @@ pub async fn update_status<C: ConnectionTrait>(
     Ok(rows.into_iter().next())
 }
 
-/// 运营看全部商户；分页 + 可选状态过滤，带店铺名。
+/// 运营看全部商户；分页 + 可选状态 / 关键词 / 角色过滤，带店铺名。
 pub async fn list_page<C: ConnectionTrait>(
     db: &C,
     status: Option<MerchantStatus>,
+    keyword: Option<String>,
+    role_id: Option<Uuid>,
+    exclude_role_id: Option<Uuid>,
     page: u64,
     page_size: u64,
 ) -> Result<(Vec<(Model, Option<ShopModel>)>, u64), StoreError> {
@@ -241,6 +283,30 @@ pub async fn list_page<C: ConnectionTrait>(
 
     if let Some(status) = status {
         query = query.filter(Column::Status.eq(status));
+    }
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        let pattern = format!("%{keyword}%");
+        let shop_ids = Shops::find()
+            .select_only()
+            .column(ShopColumn::Id)
+            .filter(ShopColumn::Name.ilike(pattern.clone()))
+            .into_tuple::<Uuid>()
+            .all(db)
+            .await?;
+
+        query = query.filter(
+            Condition::any()
+                .add(Column::Username.ilike(pattern.clone()))
+                .add(Column::Email.ilike(pattern.clone()))
+                .add(Column::Nickname.ilike(pattern))
+                .add(Column::ShopId.is_in(shop_ids)),
+        );
+    }
+    if let Some(role_id) = role_id {
+        query = query.filter(Column::RoleId.eq(role_id));
+    }
+    if let Some(exclude_role_id) = exclude_role_id {
+        query = query.filter(Column::RoleId.ne(exclude_role_id));
     }
 
     let paginator = query

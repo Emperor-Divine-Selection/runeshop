@@ -21,7 +21,14 @@ pub async fn list_shops(
     let input = request.into_inner();
     let status = parse_status_filter(input.status)?;
 
-    let result = shop::list(&grpc.db, status, input.page, input.page_size).await;
+    let result = shop::list(
+        &grpc.db,
+        status,
+        Some(input.keyword),
+        input.page,
+        input.page_size,
+    )
+    .await;
 
     match result {
         Ok(page) => Ok(Response::new(ListShopsResponse {

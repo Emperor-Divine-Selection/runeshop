@@ -297,7 +297,15 @@ pub async fn list_merchants(
     let input = request.into_inner();
     let status = parse_merchant_status_filter(input.status)?;
 
-    let result = list_all(&grpc.db, status, input.page, input.page_size).await;
+    let result = list_all(
+        &grpc.db,
+        status,
+        Some(input.keyword),
+        Some(input.role),
+        input.page,
+        input.page_size,
+    )
+    .await;
 
     match result {
         Ok(page) => Ok(Response::new(ListMerchantsResponse {

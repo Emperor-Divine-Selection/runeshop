@@ -7,7 +7,7 @@ use sea_orm::{
 };
 use uuid::Uuid;
 
-use crate::model::prelude::Products;
+use crate::model::prelude::{ProductSkus, Products};
 use crate::model::products::{ActiveModel, Column, Model, Relation};
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::model::shop_visibility::Column as ShopVisibilityColumn;
@@ -23,6 +23,26 @@ pub struct NewProduct {
     pub subtitle: Option<String>,
     pub description: Option<String>,
     pub status: ProductStatus,
+}
+
+/// 商品关键词：商品名 / 副标题 / SKU 编码，大小写不敏感。
+async fn keyword_condition<C: ConnectionTrait>(
+    db: &C,
+    keyword: &str,
+) -> Result<Condition, StoreError> {
+    let pattern = format!("%{keyword}%");
+    let sku_product_ids = ProductSkus::find()
+        .select_only()
+        .column(crate::model::product_skus::Column::ProductId)
+        .filter(crate::model::product_skus::Column::SkuCode.ilike(pattern.clone()))
+        .into_tuple::<Uuid>()
+        .all(db)
+        .await?;
+
+    Ok(Condition::any()
+        .add(Column::Name.ilike(pattern.clone()))
+        .add(Column::Subtitle.ilike(pattern))
+        .add(Column::Id.is_in(sku_product_ids)))
 }
 
 /// 插入一行商品；时间字段交给数据库默认值。
@@ -111,6 +131,7 @@ pub async fn list_operator<C: ConnectionTrait>(
     status: Option<ProductStatus>,
     shop_id: Option<Uuid>,
     archived: bool,
+    keyword: Option<String>,
     page: u64,
     page_size: u64,
 ) -> Result<Vec<Model>, StoreError> {
@@ -126,6 +147,9 @@ pub async fn list_operator<C: ConnectionTrait>(
     } else {
         query.filter(Column::ArchivedAt.is_null())
     };
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        query = query.filter(keyword_condition(db, &keyword).await?);
+    }
 
     let offset = (page - 1) * page_size;
     Ok(query
@@ -142,6 +166,7 @@ pub async fn count_operator<C: ConnectionTrait>(
     status: Option<ProductStatus>,
     shop_id: Option<Uuid>,
     archived: bool,
+    keyword: Option<String>,
 ) -> Result<u64, StoreError> {
     let mut query = Products::find();
     if let Some(status) = status {
@@ -155,6 +180,9 @@ pub async fn count_operator<C: ConnectionTrait>(
     } else {
         query.filter(Column::ArchivedAt.is_null())
     };
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        query = query.filter(keyword_condition(db, &keyword).await?);
+    }
     Ok(query.count(db).await?)
 }
 
@@ -202,6 +230,7 @@ pub async fn list<C: ConnectionTrait>(
     shop_id: Uuid,
     status: Option<ProductStatus>,
     archived: bool,
+    keyword: Option<String>,
     page: u64,
     page_size: u64,
 ) -> Result<Vec<Model>, StoreError> {
@@ -214,6 +243,9 @@ pub async fn list<C: ConnectionTrait>(
     } else {
         query.filter(Column::ArchivedAt.is_null())
     };
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        query = query.filter(keyword_condition(db, &keyword).await?);
+    }
 
     let offset = (page - 1) * page_size;
     Ok(query
@@ -230,6 +262,7 @@ pub async fn count<C: ConnectionTrait>(
     shop_id: Uuid,
     status: Option<ProductStatus>,
     archived: bool,
+    keyword: Option<String>,
 ) -> Result<u64, StoreError> {
     let mut query = Products::find().filter(Column::ShopId.eq(shop_id));
     if let Some(status) = status {
@@ -240,6 +273,9 @@ pub async fn count<C: ConnectionTrait>(
     } else {
         query.filter(Column::ArchivedAt.is_null())
     };
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        query = query.filter(keyword_condition(db, &keyword).await?);
+    }
     Ok(query.count(db).await?)
 }
 

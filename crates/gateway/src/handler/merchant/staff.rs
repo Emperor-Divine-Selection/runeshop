@@ -23,6 +23,12 @@ use crate::{
 
 #[derive(Deserialize)]
 pub struct ListStaffQuery {
+    /// `pending` / `active` / `disabled`；缺省或空串 = 全部
+    #[serde(default)]
+    pub status: String,
+    /// 用户名 / 邮箱 / 昵称
+    #[serde(default)]
+    pub keyword: String,
     #[serde(default = "default_page")]
     pub page: u32,
     #[serde(default = "default_page_size")]
@@ -85,6 +91,8 @@ pub async fn list_staff(
         .clone()
         .list_merchant_staff(tonic::Request::new(ListMerchantStaffRequest {
             shop_id,
+            status: query.status,
+            keyword: query.keyword,
             page: query.page,
             page_size: query.page_size,
         }))

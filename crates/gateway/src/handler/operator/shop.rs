@@ -25,6 +25,8 @@ use super::{DEFAULT_PAGE_SIZE, invalid_params};
 pub struct ShopListQuery {
     /// `active` / `frozen`；缺省或空串 = 全部
     pub status: Option<String>,
+    /// 店名 / 简介
+    pub keyword: Option<String>,
     pub page: Option<u32>,
     pub page_size: Option<u32>,
 }
@@ -54,6 +56,7 @@ pub async fn list_shops(
     let reply = client
         .list_shops(ListShopsRequest {
             status,
+            keyword: query.keyword.unwrap_or_default(),
             page: query.page.unwrap_or(1),
             page_size: query.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
         })

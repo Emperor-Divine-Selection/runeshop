@@ -29,6 +29,9 @@ pub struct ProductListQuery {
     pub shop_id: String,
     #[serde(default)]
     pub archived: bool,
+    /// 商品名 / 副标题 / SKU 编码
+    #[serde(default)]
+    pub keyword: String,
     #[serde(default = "default_page")]
     pub page: i32,
     #[serde(default = "default_page_size")]
@@ -106,6 +109,7 @@ pub async fn list_products(
             status: query.status,
             shop_id: query.shop_id,
             archived: query.archived,
+            keyword: query.keyword,
             page: query.page,
             page_size: query.page_size,
         }))

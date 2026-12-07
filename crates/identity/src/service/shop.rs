@@ -6,6 +6,7 @@ use crate::model::merchants::Model as MerchantModel;
 use crate::model::sea_orm_active_enums::{PermissionScope, ShopStatus};
 use crate::model::shops::Model;
 use crate::service::error::ServiceError;
+use crate::service::normalize::normalize_keyword;
 use crate::service::role::{AuditContext, write_audit};
 use crate::store::outbox::NewEvent;
 use crate::store::{merchant, merchant_role, outbox, shop};
@@ -22,14 +23,17 @@ pub struct ShopPage {
 pub async fn list<C: ConnectionTrait>(
     db: &C,
     status: Option<ShopStatus>,
+    keyword: Option<String>,
     page: u32,
     page_size: u32,
 ) -> Result<ShopPage, ServiceError> {
     // 和入驻申请列表同一套夹取规则
     let page = page.max(1);
     let page_size = page_size.clamp(1, 100);
+    let keyword = normalize_keyword(keyword);
 
-    let (items, total) = shop::list_page(db, status, page as u64, page_size as u64).await?;
+    let (items, total) =
+        shop::list_page(db, status, keyword, page as u64, page_size as u64).await?;
 
     Ok(ShopPage {
         items,

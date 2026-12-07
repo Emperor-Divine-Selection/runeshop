@@ -7,7 +7,7 @@ use crate::model::merchant_applications::Model;
 use crate::model::sea_orm_active_enums::{ApplicationStatus, MerchantStatus, PermissionScope};
 use crate::service::credential::{setup_token::SetupTokenStore, token::generate_token};
 use crate::service::error::ServiceError;
-use crate::service::normalize::{normalize_email, normalize_username};
+use crate::service::normalize::{normalize_email, normalize_keyword, normalize_username};
 use crate::service::role::{AuditContext, write_audit};
 use crate::service::validate::{validate_email, validate_shop_name, validate_username};
 use crate::store::merchant_application::{self, NewApplication};
@@ -84,6 +84,7 @@ pub struct ApplicationPage {
 pub async fn list<C: ConnectionTrait>(
     db: &C,
     status: Option<ApplicationStatus>,
+    keyword: Option<String>,
     page: u32,
     page_size: u32,
 ) -> Result<ApplicationPage, ServiceError> {
@@ -91,8 +92,14 @@ pub async fn list<C: ConnectionTrait>(
     let page = page.max(1);
     let page_size = page_size.clamp(1, 100);
 
-    let (items, total) =
-        merchant_application::list_page(db, status, page as u64, page_size as u64).await?;
+    let (items, total) = merchant_application::list_page(
+        db,
+        status,
+        normalize_keyword(keyword),
+        page as u64,
+        page_size as u64,
+    )
+    .await?;
 
     Ok(ApplicationPage {
         items,

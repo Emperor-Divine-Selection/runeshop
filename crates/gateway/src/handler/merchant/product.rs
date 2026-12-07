@@ -344,6 +344,9 @@ pub struct ListProductsQuery {
     pub status: String,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// 商品名 / 副标题 / SKU 编码
+    #[serde(default)]
+    pub keyword: String,
     #[serde(default = "default_page")]
     pub page: i32,
     #[serde(default = "default_page_size")]
@@ -391,6 +394,7 @@ pub async fn list_products(
     let mut request = tonic::Request::new(ListMerchantProductsRequest {
         status: query.status,
         archived: query.archived.unwrap_or(false),
+        keyword: query.keyword,
         page: query.page,
         page_size: query.page_size,
     });

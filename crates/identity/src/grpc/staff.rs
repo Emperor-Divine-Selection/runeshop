@@ -20,7 +20,16 @@ pub async fn list_merchant_staff(
     let input = request.into_inner();
     let shop_id = parse_uuid(&input.shop_id, "店铺编号")?;
 
-    match staff::list(&grpc.db, shop_id, input.page, input.page_size).await {
+    match staff::list(
+        &grpc.db,
+        shop_id,
+        Some(input.status),
+        Some(input.keyword),
+        input.page,
+        input.page_size,
+    )
+    .await
+    {
         Ok(page) => Ok(Response::new(ListMerchantStaffResponse {
             status: Some(ok_status()),
             staff: page

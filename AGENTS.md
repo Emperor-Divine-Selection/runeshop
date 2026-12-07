@@ -92,6 +92,7 @@
 - 异步可靠性：发布重试、消费者 pending 接管、死信 stream
 - 运营端字典：类目 / 品牌 / 规格组 / 规格值 / 类目参数 / 参数选项
 - 商家端字典读取：类目树 / 参数 / 品牌 / 规格组
+- 列表搜索：入驻申请 / 商户 / 店铺 / 商品 / 员工（关键字大小写不敏感）
 - identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
 - operator 前端（NSH，`d842335`）：登录 + 审核列表 + 详情 + 通过 / 拒绝
 - 基础设施：PG 17 + Valkey 8 + Mailpit + Garage；gRPC reflection；日志默认过滤 sqlx
@@ -571,7 +572,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
 | `POST /merchant/applications` | **公开**（申请人还没有账号） | `201 + {id}` | `1004` 正在审核的申请重复 / `1003` 参数 |
-| `GET /operator/merchant-applications` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}` | `1005` 无权限 / `1003` 状态值不正确 |
+| `GET /operator/merchant-applications?status=&keyword=&page=&page_size=` | operator + `merchant_application.list` | `data: [...]` + `meta:{total,page,page_size}`；`keyword` 匹配店铺名 / 用户名 / 邮箱 | `1005` 无权限 / `1003` 状态值不正确 |
 | `GET /operator/merchant-applications/{id}` | operator + `merchant_application.list` | `data:{申请单}`（字段同列表） | `1005` 无权限 / `1006` 申请不存在 |
 | `POST /operator/merchant-applications/{id}/approve` | operator + `merchant_application.review` | `data:{merchant_id}` | `1006` 已处理 / `1004` 跨表重名 |
 | `POST /operator/merchant-applications/{id}/reject` | operator + `merchant_application.review` | `data:null` | `1003` 原因为空 / `1006` 已处理 |
@@ -591,7 +592,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/merchants?status=active|frozen&page=1&page_size=20` | operator + `merchant.view` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/merchants?status=active|frozen&keyword=&role=owner|staff&page=1&page_size=20` | operator + `merchant.view` | `data:[{id,username,email,shop_id,shop_name,role,status,created_at}]` + `meta`；`keyword` 匹配用户名 / 邮箱 / 昵称 / 店铺名 | `1003` 状态或角色值不正确 / `1005` 无权限 |
 | `GET /operator/merchants/{id}` | operator + `merchant.view` | `data:{id,username,email,nickname,avatar_url,role_id,role_code,role_name,status,shop_id,shop_name,shop_logo_url,shop_description,must_change_password,created_at,updated_at}` | `1005` 无权限 / `1006` 商户不存在 |
 | `GET /operator/merchants/unactivated?page=1&page_size=20` | operator + `merchant.view` | `data:[{id,shop_name,username,email,created_at}]` + `meta` | `1005` |
 | `POST /operator/merchants/{id}/freeze` | operator + `merchant.freeze` | `data:{id,status:"frozen"}` | `1005` / `1006` 商户不存在 |
@@ -614,7 +615,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/shops?status=active|frozen&page=1&page_size=20` | operator + `shop.view` | `data:[{id,name,status,created_at,logo_url,description}]` + `meta` | `1003` 状态值不正确 / `1005` 无权限 |
+| `GET /operator/shops?status=active|frozen&keyword=&page=1&page_size=20` | operator + `shop.view` | `data:[{id,name,status,created_at,logo_url,description}]` + `meta`；`keyword` 匹配店名 / 简介 | `1003` 状态值不正确 / `1005` 无权限 |
 | `GET /operator/shops/{id}` | operator + `shop.view` | `data:{id,name,status,created_at,owner_username,owner_email,merchant_count,logo_url,description}` | `1005` 无权限 / `1006` 店铺不存在 |
 | `POST /operator/shops/{id}/freeze` | operator + `shop.freeze` | `data:{status:"frozen"}` | `1005` 无权限 / `1006` 店铺不存在 |
 | `POST /operator/shops/{id}/unfreeze` | operator + `shop.unfreeze` | `data:{status:"active"}` | `1005` 无权限 / `1006` 店铺不存在 |
@@ -701,7 +702,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /merchant/staff?page=&page_size=` | merchant + `staff.view` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta` | `1002` / `1005` |
+| `GET /merchant/staff?status=&keyword=&page=&page_size=` | merchant + `staff.view` | `data:[{id,username,email,role_id,role_code,role_name,status,must_change_password,avatar_url,created_at,updated_at}]` + `meta`；`status` = pending / active / disabled，`keyword` 匹配用户名 / 邮箱 / 昵称 | `1002` / `1003` / `1005` |
 | `POST /merchant/staff` | merchant + `staff.account.manage` | `{username,email,password,role_id}` → 员工 | `1003` 参数 / `1004` 用户名或邮箱占用 / `1005` |
 | `PATCH /merchant/staff/{id}` | merchant + `staff.account.manage` | `{role_id}` → 员工 | `1003` 组不可用 / `1006` 店主或别的店 |
 | `POST /merchant/staff/{id}/disable` | merchant + `staff.account.manage` | 员工（`disabled`） | `1006` 店主或别的店 |
@@ -775,7 +776,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /merchant/products?status=&archived=&page=&page_size=` | merchant + `product.view` | `data:{items:[{id,name,subtitle,status,archived,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta` | `1002` / `1003` / `1005` |
+| `GET /merchant/products?status=&archived=&keyword=&page=&page_size=` | merchant + `product.view` | `data:{items:[{id,name,subtitle,status,archived,cover_image_url,min_price_cents,max_price_cents,sku_count,created_at,updated_at}]}` + `meta`；`keyword` 匹配商品名 / 副标题 / SKU 编码 | `1002` / `1003` / `1005` |
 | `GET /merchant/products/{id}` | merchant + `product.view` | 商品主体 + 类目 / 品牌名 + 图集 + SKU（含规格值）+ 参数 | `1002` / `1003` / `1006` |
 | `GET /products?category_id=&page=&page_size=` | 公开 | 只含 `on_sale`；`items:[{id,name,subtitle,cover_image_url,min_price_cents,max_price_cents}]` + `meta` | `1003` 类目 / 分页 |
 | `GET /products/{id}` | 公开 | 商品主体 + 类目 + 店铺名 + 图集 + 在售 SKU + 参数 | `1003` / `1006` |
@@ -833,7 +834,7 @@ metadata；只有 TCP 对端是回环时才信 `X-Forwarded-For`，公网直连�
 
 | 接口 | 认证 | 成功 | 失败 |
 |---|---|---|---|
-| `GET /operator/products?status=&shop_id=&archived=&page=&page_size=` | operator + `product.view` | 全平台商品 + 店铺名 / logo | `1003` / `1005` |
+| `GET /operator/products?status=&shop_id=&archived=&keyword=&page=&page_size=` | operator + `product.view` | 全平台商品 + 店铺名 / logo；`keyword` 匹配商品名 / 副标题 / SKU 编码 | `1003` / `1005` |
 | `GET /operator/products/{id}` | operator + `product.view` | 商品详情 + 店铺资料 + 强制下架信息 | `1005` / `1006` |
 | `POST /operator/products/{id}/force-off-shelf` | operator + `product.force_off_shelf` | `{reason}` → 商品详情 | `1003` 原因 2–200 字 / `1006` 不在售或已归档 |
 | `POST /operator/products/{id}/allow-publish` | operator + `product.allow_publish` | 商品详情（仍未上架） | `1006` 没被强制下架 |
@@ -1607,6 +1608,12 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       两套审计支持 action / actor_id / target_type / target_id / from / to
       运营身份审计另支持 shop_id；商户审计固定本店
       验收：actor / target / shop / 时间过滤命中；非法 UUID / 时间 / 反向区间 → 1003
+- [x] **5.11.4 列表关键词 / 筛选** ✅ 2026-12-07
+      入驻申请：keyword（店铺名 / 用户名 / 邮箱）
+      商户列表：keyword + role=owner|staff；店铺列表：keyword
+      商户商品 / 运营商品：keyword（商品名 / 副标题 / SKU 编码）
+      员工列表：status=pending|active|disabled + keyword
+      验收：大小写不敏感命中、组合筛选、空结果、非法 role/status → 1003
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

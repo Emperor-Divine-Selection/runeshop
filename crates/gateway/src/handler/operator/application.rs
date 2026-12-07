@@ -27,6 +27,8 @@ use super::{DEFAULT_PAGE_SIZE, invalid_params};
 pub struct ApplicationListQuery {
     /// `pending` / `approved` / `rejected`；缺省或空串 = 全部
     pub status: Option<String>,
+    /// 店铺名 / 用户名 / 邮箱
+    pub keyword: Option<String>,
     pub page: Option<u32>,
     pub page_size: Option<u32>,
 }
@@ -59,6 +61,7 @@ pub async fn list_applications(
     let reply = client
         .list_merchant_applications(ListMerchantApplicationsRequest {
             status,
+            keyword: query.keyword.unwrap_or_default(),
             page: query.page.unwrap_or(1),
             page_size: query.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
         })

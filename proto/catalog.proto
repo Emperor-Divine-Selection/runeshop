@@ -240,6 +240,7 @@ message ListMerchantProductsRequest {
   int32  page      = 2;
   int32  page_size = 3;
   bool   archived  = 4; // true = 只看归档
+  string keyword   = 5; // 商品名 / 副标题 / SKU 编码
 }
 
 message ListMerchantProductsResponse {
@@ -743,6 +744,7 @@ message ListOperatorProductsRequest {
   bool   archived  = 3; // true = 只看归档
   int32  page      = 4;
   int32  page_size = 5;
+  string keyword   = 6; // 商品名 / 副标题 / SKU 编码
 }
 
 message OperatorProductListItem {

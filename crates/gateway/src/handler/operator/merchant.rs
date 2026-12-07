@@ -33,6 +33,10 @@ pub struct MerchantListQuery {
 pub struct AllMerchantListQuery {
     /// `active` / `frozen`；缺省或空串 = 全部
     pub status: Option<String>,
+    /// 用户名 / 邮箱 / 昵称 / 店铺名
+    pub keyword: Option<String>,
+    /// `owner` / `staff`；缺省或空串 = 全部
+    pub role: Option<String>,
     pub page: Option<u32>,
     pub page_size: Option<u32>,
 }
@@ -64,6 +68,8 @@ pub async fn list_merchants(
     let reply = client
         .list_merchants(ListMerchantsRequest {
             status,
+            keyword: query.keyword.unwrap_or_default(),
+            role: query.role.unwrap_or_default(),
             page: query.page.unwrap_or(1),
             page_size: query.page_size.unwrap_or(DEFAULT_PAGE_SIZE),
         })

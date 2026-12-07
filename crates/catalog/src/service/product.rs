@@ -87,6 +87,7 @@ pub struct UpdateSkuPriceInput {
 pub struct ListProductsInput {
     pub status: Option<String>,
     pub archived: Option<bool>,
+    pub keyword: Option<String>,
     pub page: i32,
     pub page_size: i32,
 }
@@ -96,6 +97,7 @@ pub struct ListOperatorProductsInput {
     pub status: Option<String>,
     pub shop_id: Option<String>,
     pub archived: bool,
+    pub keyword: Option<String>,
     pub page: i32,
     pub page_size: i32,
 }
@@ -1297,9 +1299,19 @@ pub async fn list_products(
     let page = input.page as u64;
     let page_size = normalize_page_size(input.page_size);
     let archived = input.archived.unwrap_or(false);
+    let keyword = normalize_optional(input.keyword);
 
-    let products = product::list(db, shop_id, status.clone(), archived, page, page_size).await?;
-    let total = product::count(db, shop_id, status, archived).await?;
+    let products = product::list(
+        db,
+        shop_id,
+        status.clone(),
+        archived,
+        keyword.clone(),
+        page,
+        page_size,
+    )
+    .await?;
+    let total = product::count(db, shop_id, status, archived, keyword).await?;
 
     let product_ids = products
         .iter()
@@ -1364,10 +1376,19 @@ pub async fn list_operator_products(
     let page = input.page as u64;
     let page_size = normalize_page_size(input.page_size);
     let archived = input.archived;
+    let keyword = normalize_optional(input.keyword);
 
-    let products =
-        product::list_operator(db, status.clone(), shop_id, archived, page, page_size).await?;
-    let total = product::count_operator(db, status, shop_id, archived).await?;
+    let products = product::list_operator(
+        db,
+        status.clone(),
+        shop_id,
+        archived,
+        keyword.clone(),
+        page,
+        page_size,
+    )
+    .await?;
+    let total = product::count_operator(db, status, shop_id, archived, keyword).await?;
 
     let product_ids = products
         .iter()

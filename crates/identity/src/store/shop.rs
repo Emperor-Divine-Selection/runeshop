@@ -5,8 +5,8 @@ use crate::store::error::StoreError;
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::{Expr, ExprTrait, Func};
 use sea_orm::{
-    ActiveEnum, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder,
+    ActiveEnum, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
 
@@ -87,6 +87,7 @@ pub async fn update_logo_key<C: ConnectionTrait>(
 pub async fn list_page<C: ConnectionTrait>(
     db: &C,
     status: Option<ShopStatus>,
+    keyword: Option<String>,
     page: u64,
     page_size: u64,
 ) -> Result<(Vec<Model>, u64), StoreError> {
@@ -94,6 +95,14 @@ pub async fn list_page<C: ConnectionTrait>(
 
     if let Some(status) = status {
         query = query.filter(Column::Status.eq(status));
+    }
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        let pattern = format!("%{keyword}%");
+        query = query.filter(
+            Condition::any()
+                .add(Column::Name.ilike(pattern.clone()))
+                .add(Column::Description.ilike(pattern)),
+        );
     }
 
     let paginator = query

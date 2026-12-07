@@ -1,8 +1,8 @@
 use sea_orm::ActiveValue::Set;
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveEnum, ActiveModelTrait, ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder,
+    ActiveEnum, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder,
 };
 use uuid::Uuid;
 
@@ -122,6 +122,7 @@ pub async fn find_pending_by_shop_name<C: ConnectionTrait>(
 pub async fn list_page<C: ConnectionTrait>(
     db: &C,
     status: Option<ApplicationStatus>,
+    keyword: Option<String>,
     page: u64,
     page_size: u64,
 ) -> Result<(Vec<Model>, u64), StoreError> {
@@ -129,6 +130,15 @@ pub async fn list_page<C: ConnectionTrait>(
 
     if let Some(status) = status {
         query = query.filter(Column::Status.eq(status));
+    }
+    if let Some(keyword) = keyword.filter(|value| !value.is_empty()) {
+        let pattern = format!("%{keyword}%");
+        query = query.filter(
+            Condition::any()
+                .add(Column::ShopName.ilike(pattern.clone()))
+                .add(Column::Username.ilike(pattern.clone()))
+                .add(Column::Email.ilike(pattern)),
+        );
     }
 
     let paginator = query
