@@ -1405,6 +1405,11 @@ catalog 的 `service/product.rs` 已拆成 `service/product/`：
 `build / support / validate / types` 放共用类型和校验；`mod.rs` 只做模块声明和 re-export，
 外部仍用 `service::product::xxx`。这是第一个域化试点，验证后再推广到 identity。
 
+catalog 的 `grpc/product/` 同样按操作拆成 `write / lifecycle / moderation / read / upload / convert`，
+加上原有的 `mapping / public`；gateway 的 `handler/merchant/product/` 拆成
+`create / update / sku / lifecycle / read / upload / types / mapping`。
+两处都由 `mod.rs` re-export，外部调用路径不变。
+
 crate 级：`common ← identity / catalog / order / gateway`；`gateway → 全部`；
 **identity / catalog / order 之间零依赖**，需要协作一律走 gRPC。
 
