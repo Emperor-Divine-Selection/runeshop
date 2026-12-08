@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::model::products::Model;
 use crate::model::sea_orm_active_enums::ProductStatus;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::service::media_upload;
 use crate::store::product::{self, NewProduct};
@@ -17,6 +18,7 @@ pub async fn create_product(
     db: &DatabaseConnection,
     shop_id: Uuid,
     input: CreateProductInput,
+    audit_ctx: &AuditContext,
 ) -> Result<Model, ServiceError> {
     let txn = db.begin().await?;
 
@@ -50,11 +52,30 @@ pub async fn create_product(
     )
     .await?;
 
+    let sku_count = sku_insert.skus.len();
+    let attribute_count = attributes.len();
     product_image::create_many(&txn, images).await?;
     media_upload::consume_keys(&txn, &image_keys).await?;
     product_sku::create_many(&txn, sku_insert.skus).await?;
     sku_spec_value::create_many(&txn, sku_insert.spec_values).await?;
     product_attribute_value::create_many(&txn, attributes).await?;
+
+    audit::record(
+        &txn,
+        audit_ctx,
+        "merchant.product.created",
+        "product",
+        product.id,
+        serde_json::json!({
+            "shop_id": shop_id,
+            "name": &product.name,
+            "status": "draft",
+            "image_count": image_keys.len(),
+            "sku_count": sku_count,
+            "attribute_count": attribute_count,
+        }),
+    )
+    .await?;
 
     txn.commit().await?;
     Ok(product)

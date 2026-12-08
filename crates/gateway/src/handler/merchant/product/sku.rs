@@ -24,6 +24,8 @@ use super::types::{AddSkuBody, ProductDetailReply, UpdateSkuBody, UpdateSkuPrice
 pub async fn add_product_sku(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
     ApiJson(body): ApiJson<AddSkuBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -40,6 +42,7 @@ pub async fn add_product_sku(
         original_price_cents: body.original_price_cents,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -54,6 +57,8 @@ pub async fn add_product_sku(
 pub async fn update_product_sku(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(sku_id): Path<String>,
     ApiJson(body): ApiJson<UpdateSkuBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -68,6 +73,7 @@ pub async fn update_product_sku(
         sku_status: body.status,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -112,6 +118,8 @@ pub async fn update_product_sku_price(
 pub async fn delete_product_sku(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(sku_id): Path<String>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
     let shop_id = match fetch_shop_id(&state, &current).await? {
@@ -121,6 +129,7 @@ pub async fn delete_product_sku(
 
     let mut request = tonic::Request::new(DeleteProductSkuRequest { sku_id });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

@@ -1,6 +1,7 @@
 use axum::{
     Extension,
     extract::{Path, State},
+    http::HeaderMap,
 };
 
 use crate::{
@@ -10,12 +11,13 @@ use crate::{
     },
     middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
 
-use super::super::common::{attach_merchant_metadata, fetch_shop_id};
+use super::super::common::{attach_audit_metadata, attach_merchant_metadata, fetch_shop_id};
 use super::mapping::product_detail_response;
 use super::types::{
     ProductDetailReply, ReplaceAttributesBody, ReplaceImagesBody, UpdateProductBody,
@@ -24,6 +26,8 @@ use super::types::{
 pub async fn update_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
     ApiJson(body): ApiJson<UpdateProductBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -40,6 +44,7 @@ pub async fn update_product(
         brand_id: body.brand_id,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -54,6 +59,8 @@ pub async fn update_product(
 pub async fn replace_product_attributes(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
     ApiJson(body): ApiJson<ReplaceAttributesBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -77,6 +84,7 @@ pub async fn replace_product_attributes(
         attributes,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -91,6 +99,8 @@ pub async fn replace_product_attributes(
 pub async fn replace_product_images(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
     ApiJson(body): ApiJson<ReplaceImagesBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -111,6 +121,7 @@ pub async fn replace_product_images(
 
     let mut request = tonic::Request::new(ReplaceProductImagesRequest { product_id, images });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

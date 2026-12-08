@@ -26,6 +26,7 @@ pub async fn create_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, "创建商品");
@@ -47,6 +48,7 @@ pub async fn create_product(
                 .map(to_attribute_input)
                 .collect(),
         },
+        &audit_ctx,
     )
     .await;
 
@@ -84,6 +86,7 @@ pub async fn update_merchant_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "编辑商品");
@@ -98,6 +101,7 @@ pub async fn update_merchant_product(
             description: input.description,
             brand_id: input.brand_id,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -123,6 +127,7 @@ pub async fn replace_product_attributes(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "替换商品参数");
@@ -133,8 +138,14 @@ pub async fn replace_product_attributes(
         .map(to_attribute_input)
         .collect();
 
-    let result =
-        product::replace_attributes(&state.db, shop_id, &input.product_id, attributes).await;
+    let result = product::replace_attributes(
+        &state.db,
+        shop_id,
+        &input.product_id,
+        attributes,
+        &audit_ctx,
+    )
+    .await;
 
     match result {
         Ok(detail) => Ok(Response::new(ReplaceProductAttributesResponse {
@@ -158,6 +169,7 @@ pub async fn replace_product_images(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "替换商品图集");
@@ -169,6 +181,7 @@ pub async fn replace_product_images(
         shop_id,
         &input.product_id,
         images,
+        &audit_ctx,
     )
     .await;
 
@@ -194,6 +207,7 @@ pub async fn add_product_sku(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "新增 SKU");
@@ -208,6 +222,7 @@ pub async fn add_product_sku(
             price_cents: input.price_cents,
             original_price_cents: input.original_price_cents,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -233,6 +248,7 @@ pub async fn update_product_sku(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "编辑 SKU");
@@ -245,6 +261,7 @@ pub async fn update_product_sku(
             sku_code: input.sku_code,
             status: input.sku_status,
         },
+        &audit_ctx,
     )
     .await;
 
@@ -309,11 +326,12 @@ pub async fn delete_product_sku(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "删除 SKU");
 
-    let result = product::delete_sku(&state.db, shop_id, &input.sku_id).await;
+    let result = product::delete_sku(&state.db, shop_id, &input.sku_id, &audit_ctx).await;
 
     match result {
         Ok(detail) => Ok(Response::new(DeleteProductSkuResponse {

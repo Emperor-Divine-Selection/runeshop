@@ -1,4 +1,4 @@
-use axum::{Extension, extract::State};
+use axum::{Extension, extract::State, http::HeaderMap};
 use tonic::metadata::MetadataValue;
 
 use crate::{
@@ -8,16 +8,20 @@ use crate::{
     grpc::{BusinessStatus, GetMerchantRequest},
     middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
 
+use super::super::common::attach_audit_metadata;
 use super::types::{CreateProductBody, ProductReply};
 
 pub async fn create_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<CreateProductBody>,
 ) -> Result<Envelope<ProductReply>, ApiError> {
     let mut identity = state.identity.clone();
@@ -85,6 +89,8 @@ pub async fn create_product(
     request
         .metadata_mut()
         .insert(common::metadata::MERCHANT_ID, merchant_id);
+
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let mut catalog = state.catalog.clone();
     let reply = catalog.create_product(request).await?.into_inner();
