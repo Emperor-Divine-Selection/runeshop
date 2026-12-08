@@ -14,6 +14,7 @@ pub struct Model {
     #[sea_orm(unique_key = "uq_product_images_sort")]
     pub sort_order: i32,
     pub is_cover: bool,
+    pub size_bytes: i64,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

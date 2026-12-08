@@ -29,11 +29,14 @@ pub async fn create_product(
     let description = normalize_optional(input.description);
 
     let product_id = Uuid::now_v7();
-    let images = build_images(shop_id, product_id, input.images)?;
-    let image_keys = images
+    let image_keys = input
+        .images
         .iter()
-        .map(|image| image.image_key.clone())
+        .map(|image| image.image_key.trim().to_owned())
+        .filter(|key| !key.is_empty())
         .collect::<Vec<_>>();
+    let sizes = media_upload::sizes_for_keys(&txn, &image_keys).await?;
+    let images = build_images(shop_id, product_id, input.images, &sizes)?;
     let sku_insert = build_skus(&txn, product_id, input.skus).await?;
     let attributes = build_attributes(&txn, product_id, category_id, input.attributes).await?;
 

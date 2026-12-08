@@ -19,6 +19,7 @@ pub fn build_images(
     shop_id: Uuid,
     product_id: Uuid,
     inputs: Vec<CreateProductImageInput>,
+    sizes: &HashMap<String, i64>,
 ) -> Result<Vec<NewProductImage>, ServiceError> {
     if inputs.is_empty() {
         return Err(ServiceError::InvalidParams("至少需要一张图片".to_owned()));
@@ -64,6 +65,7 @@ pub fn build_images(
             image_key: image_key.to_owned(),
             sort_order: input.sort_order,
             is_cover: input.is_cover,
+            size_bytes: sizes.get(image_key).copied().unwrap_or(0),
         });
     }
 

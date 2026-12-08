@@ -144,7 +144,13 @@ pub async fn replace_images(
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
     ensure_not_archived(&product)?;
 
-    let new_images = build_images(shop_id, product.id, images)?;
+    let image_keys = images
+        .iter()
+        .map(|image| image.image_key.trim().to_owned())
+        .filter(|key| !key.is_empty())
+        .collect::<Vec<_>>();
+    let sizes = media_upload::sizes_for_keys(&txn, &image_keys).await?;
+    let new_images = build_images(shop_id, product.id, images, &sizes)?;
     let new_key_list = new_images
         .iter()
         .map(|image| image.image_key.clone())

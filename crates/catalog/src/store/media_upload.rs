@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use sea_orm::ActiveValue::Set;
 use sea_orm::entity::prelude::DateTimeWithTimeZone;
 use sea_orm::sea_query::Expr;
@@ -50,6 +52,40 @@ pub async fn bytes_since<C: ConnectionTrait>(
         .await?;
 
     Ok(total.unwrap_or(0))
+}
+
+/// 未消费上传的字节数：配额计算时和已落库商品图相加。
+pub async fn pending_bytes<C: ConnectionTrait>(db: &C, shop_id: Uuid) -> Result<i64, StoreError> {
+    let total = Entity::find()
+        .filter(Column::ShopId.eq(shop_id))
+        .filter(Column::ConsumedAt.is_null())
+        .select_only()
+        .column_as(Expr::cust("COALESCE(SUM(size_bytes), 0)::bigint"), "total")
+        .into_tuple::<i64>()
+        .one(db)
+        .await?;
+
+    Ok(total.unwrap_or(0))
+}
+
+/// 按 object key 批量取上传大小；没查到的 key 由调用方按 0 处理。
+pub async fn sizes_for_keys<C: ConnectionTrait>(
+    db: &C,
+    object_keys: &[String],
+) -> Result<HashMap<String, i64>, StoreError> {
+    if object_keys.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let rows = Entity::find()
+        .filter(Column::ObjectKey.is_in(object_keys.iter().cloned()))
+        .all(db)
+        .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.object_key, row.size_bytes))
+        .collect())
 }
 
 /// 商品创建 / 换图成功后，把用到的 key 标记为已消费。

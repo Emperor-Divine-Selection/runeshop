@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::{Duration as ChronoDuration, Utc};
@@ -8,9 +9,12 @@ use uuid::Uuid;
 
 use crate::service::error::ServiceError;
 use crate::store::media_upload::{self, NewMediaUpload};
+use crate::store::product_image;
 
 /// 每个店铺每 24 小时最多上传 200 MB 商品图。
 pub const DAILY_UPLOAD_LIMIT_BYTES: i64 = 200 * 1024 * 1024;
+/// 每个店铺商品图总存储上限 5 GB。
+pub const TOTAL_STORAGE_LIMIT_BYTES: i64 = 5 * 1024 * 1024 * 1024;
 /// 未消费的上传对象保留 24 小时；超过后由 GC 删除。
 const PENDING_TTL_HOURS: i64 = 24;
 const GC_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -30,7 +34,22 @@ pub async fn ensure_quota<C: ConnectionTrait>(
         ));
     }
 
+    let stored = product_image::sum_size_by_shop(db, shop_id).await?;
+    let pending = media_upload::pending_bytes(db, shop_id).await?;
+    if stored + pending + incoming_bytes as i64 > TOTAL_STORAGE_LIMIT_BYTES {
+        return Err(ServiceError::InvalidParams(
+            "店铺商品图存储空间已用完".to_owned(),
+        ));
+    }
+
     Ok(())
+}
+
+pub async fn sizes_for_keys<C: ConnectionTrait>(
+    db: &C,
+    object_keys: &[String],
+) -> Result<HashMap<String, i64>, ServiceError> {
+    Ok(media_upload::sizes_for_keys(db, object_keys).await?)
 }
 
 pub async fn record<C: ConnectionTrait>(

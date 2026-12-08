@@ -1,9 +1,11 @@
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use uuid::Uuid;
 
-use crate::model::prelude::ProductImages;
+use crate::model::prelude::{ProductImages, Products};
 use crate::model::product_images::{ActiveModel, Column, Model};
+use crate::model::products::Column as ProductColumn;
 use crate::store::error::StoreError;
 
 #[derive(Debug)]
@@ -13,6 +15,7 @@ pub struct NewProductImage {
     pub image_key: String,
     pub sort_order: i32,
     pub is_cover: bool,
+    pub size_bytes: i64,
 }
 
 pub async fn create_many<C: ConnectionTrait>(
@@ -31,6 +34,7 @@ pub async fn create_many<C: ConnectionTrait>(
             image_key: Set(image.image_key),
             sort_order: Set(image.sort_order),
             is_cover: Set(image.is_cover),
+            size_bytes: Set(image.size_bytes),
             ..Default::default()
         })
         .collect::<Vec<_>>();
@@ -74,4 +78,32 @@ pub async fn delete_by_product<C: ConnectionTrait>(
         .await?;
 
     Ok(result.rows_affected)
+}
+
+/// 店铺已落库商品图的总字节数。
+pub async fn sum_size_by_shop<C: ConnectionTrait>(
+    db: &C,
+    shop_id: Uuid,
+) -> Result<i64, StoreError> {
+    let product_ids = Products::find()
+        .select_only()
+        .column(ProductColumn::Id)
+        .filter(ProductColumn::ShopId.eq(shop_id))
+        .into_tuple::<Uuid>()
+        .all(db)
+        .await?;
+
+    if product_ids.is_empty() {
+        return Ok(0);
+    }
+
+    let total = ProductImages::find()
+        .filter(Column::ProductId.is_in(product_ids))
+        .select_only()
+        .column_as(Expr::cust("COALESCE(SUM(size_bytes), 0)::bigint"), "total")
+        .into_tuple::<i64>()
+        .one(db)
+        .await?;
+
+    Ok(total.unwrap_or(0))
 }

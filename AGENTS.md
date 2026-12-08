@@ -1271,6 +1271,9 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - **商品图配额 / GC（12-08）**：`catalog_db.media_uploads` 记账；每店 24 小时内最多 200 MB 上传；
   上传成功写一行，商品创建 / 换图在**同一事务**里把 key 标记为 consumed；
   catalog 后台每小时删除超过 24 小时仍未消费的对象和过期记账行，已消费对象只删记账行
+- **永久配额（12-08）**：`product_images.size_bytes` 记录落库图片大小；
+  店铺配额 = 已落库商品图总量 + 未消费上传量，总上限 5 GB/店；
+  历史图片迁移时默认 0，新上传才精确计量
 
 ---
 
@@ -1471,7 +1474,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | # | 事项 | 状态 | 倾向 |
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
-| 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL。**补充（12-08）**：商品图 24h 200MB/店配额 + 未消费对象 GC |
+| 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL。**补充（12-08）**：商品图 24h 200MB/店 + 永久 5GB/店配额 + 未消费对象 GC |
 | 3 | 异步（Redis Streams） | **基础链路完成（12-06）** | outbox + 发布任务 + 消费者组 + 投影 + `XPENDING` / `XCLAIM` 重试 + 死信已完成；不做 apalis。**未做**：投影对账、outbox 已发布行清理 |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | **基础完成（12-07）** | gateway 进程内固定窗口：全局 120/min、敏感 20/min、上传 10/min；多副本 / 分布式限流未做 |
@@ -1670,6 +1673,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       `login_audits` 加 `outcome` / `failure_reason`，`user_id` 允许为空
       未知账号 / 错密码 / 未激活 / 冻结 / 停用 / 店铺冻结 / 超长密码
       验收：5 类失败原因写入；成功登录仍为 success；保留分区策略不变
+- [x] **5.11.9 商品图永久存储配额** ✅ 2026-12-08
+      `product_images.size_bytes` 记录落库图片大小；每店总上限 5 GB
+      配额 = 已落库商品图 + 未消费上传；上传 / 创建 / 换图统一检查
+      验收：新图 size_bytes 正确；伪造 5GB 已落库图片后上传返回 1003
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描
