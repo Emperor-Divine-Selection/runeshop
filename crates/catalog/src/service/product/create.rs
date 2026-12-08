@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::model::products::Model;
 use crate::model::sea_orm_active_enums::ProductStatus;
 use crate::service::error::ServiceError;
+use crate::service::media_upload;
 use crate::store::product::{self, NewProduct};
 use crate::store::{product_attribute_value, product_image, product_sku, sku_spec_value};
 
@@ -27,6 +28,10 @@ pub async fn create_product(
 
     let product_id = Uuid::now_v7();
     let images = build_images(shop_id, product_id, input.images)?;
+    let image_keys = images
+        .iter()
+        .map(|image| image.image_key.clone())
+        .collect::<Vec<_>>();
     let sku_insert = build_skus(&txn, product_id, input.skus).await?;
     let attributes = build_attributes(&txn, product_id, category_id, input.attributes).await?;
 
@@ -46,6 +51,7 @@ pub async fn create_product(
     .await?;
 
     product_image::create_many(&txn, images).await?;
+    media_upload::consume_keys(&txn, &image_keys).await?;
     product_sku::create_many(&txn, sku_insert.skus).await?;
     sku_spec_value::create_many(&txn, sku_insert.spec_values).await?;
     product_attribute_value::create_many(&txn, attributes).await?;

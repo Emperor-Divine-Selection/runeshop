@@ -1110,7 +1110,7 @@ let id = params.user_id.unwrap_or(current_user.id);   // ❌ 绝不这么写
 | 库 | 表 |
 |---|---|
 | `identity_db` | `customers`、`merchants`、`operators`、`shops`、`merchant_applications`、`permissions`、`operator_roles`、`operator_role_permissions`、`merchant_roles`、`merchant_role_permissions`、`audit_logs`、`login_audits`、`outbox_events` |
-| `catalog_db` | `categories`、`brands`、`products`、`product_images`、`spec_groups`、`spec_values`、`product_skus`、`sku_spec_values`、`attribute_definitions`、`attribute_options`、`product_attribute_values`、`shop_visibility` |
+| `catalog_db` | `categories`、`brands`、`products`、`product_images`、`spec_groups`、`spec_values`、`product_skus`、`sku_spec_values`、`attribute_definitions`、`attribute_options`、`product_attribute_values`、`shop_visibility`、`media_uploads` |
 | `order_db` | `orders`、`order_items`、**`product_inventory`** |
 
 > `shop_visibility` 是 catalog 的**读模型 / 投影**：写它的是 catalog 的消费者，数据源头是 identity 的 `shops`。
@@ -1253,6 +1253,9 @@ created_at / updated_at`；`reviewed_*` 可空无默认（踩坑 97），一条 
 - 换头像顺序：上传新 key → 更新 DB → 删旧对象；DB 更新失败则删新对象
 - **catalog 已接**：`POST /merchant/products/images` 上传；创建商品带 `images` 列表
   （`image_key` + `sort_order` + `is_cover`），图片 URL 由 catalog 用 `public_url` 拼出
+- **商品图配额 / GC（12-08）**：`catalog_db.media_uploads` 记账；每店 24 小时内最多 200 MB 上传；
+  上传成功写一行，商品创建 / 换图在**同一事务**里把 key 标记为 consumed；
+  catalog 后台每小时删除超过 24 小时仍未消费的对象和过期记账行，已消费对象只删记账行
 
 ---
 
@@ -1452,7 +1455,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | # | 事项 | 状态 | 倾向 |
 |---|---|---|---|
 | 1 | **商户入驻审核**（`merchant_applications` + 部分唯一索引 + CHECK） | **已定（11-21 / 11-22）** | 见 §11.4：申请 / 店铺 / 商户账号三张表；审批事务建 `shops` + 店主账号；申请表不存密码，邮件邀请设密；权限见 §11.5。**补正状态机仍未做**，等有需求再加 `need_more_info` |
-| 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL |
+| 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL。**补充（12-08）**：商品图 24h 200MB/店配额 + 未消费对象 GC |
 | 3 | 异步（Redis Streams） | **基础链路完成（12-06）** | outbox + 发布任务 + 消费者组 + 投影 + `XPENDING` / `XCLAIM` 重试 + 死信已完成；不做 apalis。**未做**：投影对账、outbox 已发布行清理 |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
 | 5 | 全站限流 `429` | **基础完成（12-07）** | gateway 进程内固定窗口：全局 120/min、敏感 20/min、上传 10/min；多副本 / 分布式限流未做 |
@@ -1635,6 +1638,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       商户商品 / 运营商品：keyword（商品名 / 副标题 / SKU 编码）
       员工列表：status=pending|active|disabled + keyword
       验收：大小写不敏感命中、组合筛选、空结果、非法 role/status → 1003
+- [x] **5.11.5 商品图配额 / 孤儿对象 GC** ✅ 2026-12-08
+      `catalog_db.media_uploads`；每店 24h 最多 200 MB，上传成功记账
+      商品创建 / 换图与消费标记同一事务；catalog 每小时清理 24h 未消费对象
+      验收：上传记账、超额 1003、消费标记、GC 删除未消费对象 / 保留已消费对象
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

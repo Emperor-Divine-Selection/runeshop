@@ -18,7 +18,14 @@ pub async fn upload_product_image(
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, "上传商品图片");
 
-    let result = cover::upload_cover(state.media.as_ref(), shop_id, input.image).await;
+    let result = cover::upload_product_image(
+        &state.db,
+        state.media.as_ref(),
+        shop_id,
+        merchant_id,
+        input.image,
+    )
+    .await;
 
     match result {
         Ok((key, url)) => Ok(Response::new(UploadProductImageResponse {

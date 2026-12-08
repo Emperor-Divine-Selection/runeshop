@@ -15,6 +15,7 @@ use sea_orm::Database;
 use tonic::transport::Server;
 
 use crate::grpc::catalog_service_server::CatalogServiceServer;
+use crate::service::media_upload;
 use crate::state::CatalogState;
 
 #[tokio::main]
@@ -40,6 +41,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let projection_db = db.clone();
     tokio::spawn(async move {
         shop_projection::run(projection_db, valkey_url).await;
+    });
+
+    let media_gc_db = db.clone();
+    let media_gc_store = media.clone();
+    tokio::spawn(async move {
+        media_upload::run_gc(media_gc_db, media_gc_store).await;
     });
 
     let reflection = tonic_reflection::server::Builder::configure()

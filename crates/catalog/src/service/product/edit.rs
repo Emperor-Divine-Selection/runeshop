@@ -6,6 +6,7 @@ use uuid::Uuid;
 use media::MediaStore;
 
 use crate::service::error::ServiceError;
+use crate::service::media_upload;
 use crate::store::{product, product_attribute_value, product_image};
 
 use super::build::{build_attributes, build_images};
@@ -93,14 +94,16 @@ pub async fn replace_images(
     ensure_not_archived(&product)?;
 
     let new_images = build_images(shop_id, product.id, images)?;
-    let new_keys = new_images
+    let new_key_list = new_images
         .iter()
         .map(|image| image.image_key.clone())
-        .collect::<HashSet<_>>();
+        .collect::<Vec<_>>();
+    let new_keys = new_key_list.iter().cloned().collect::<HashSet<_>>();
     let old_images = product_image::find_by_product(&txn, product.id).await?;
 
     product_image::delete_by_product(&txn, product.id).await?;
     product_image::create_many(&txn, new_images).await?;
+    media_upload::consume_keys(&txn, &new_key_list).await?;
     txn.commit().await?;
 
     for image in old_images {

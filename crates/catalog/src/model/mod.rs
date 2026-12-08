@@ -7,6 +7,7 @@ pub mod attribute_options;
 pub mod brands;
 pub mod catalog_audit_logs;
 pub mod categories;
+pub mod media_uploads;
 pub mod product_attribute_values;
 pub mod product_images;
 pub mod product_moderation_logs;

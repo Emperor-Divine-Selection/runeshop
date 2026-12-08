@@ -3,6 +3,7 @@ pub mod brand;
 pub mod catalog_audit;
 pub mod category;
 pub mod error;
+pub mod media_upload;
 pub mod product;
 pub mod product_attribute_value;
 pub mod product_image;
