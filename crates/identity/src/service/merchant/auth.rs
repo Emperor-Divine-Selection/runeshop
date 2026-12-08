@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use common::password::{hash_password, verify_password};
+use common::password::{hash_password, verify_dummy_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
 
@@ -45,6 +45,7 @@ pub async fn login<C: ConnectionTrait>(
 
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51）
     let Some(merchant) = find_by_username(db, &username).await? else {
+        verify_dummy_password(&input.password)?;
         attempts
             .record_failure(Role::Merchant, &username, client_ip)
             .await;
@@ -56,6 +57,7 @@ pub async fn login<C: ConnectionTrait>(
     // 未激活（还没通过邀请链接设密码）：同样返回「用户名或密码错误」，
     // 否则等于告诉攻击者「这个账号存在，只是没激活」
     let Some(password_hash) = merchant.password_hash.as_deref() else {
+        verify_dummy_password(&input.password)?;
         attempts
             .record_failure(Role::Merchant, &username, client_ip)
             .await;

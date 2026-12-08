@@ -93,6 +93,7 @@
 - 运营端字典：类目 / 品牌 / 规格组 / 规格值 / 类目参数 / 参数选项
 - 商家端字典读取：类目树 / 参数 / 品牌 / 规格组
 - 列表搜索：入驻申请 / 商户 / 店铺 / 商品 / 员工（关键字大小写不敏感）
+- 限流与安全头：全局 120/min、敏感 20/min、上传 10/min；CSRF 兜底 + `nosniff` / `no-referrer` / 认证响应 `no-store`
 - identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
 - operator 前端（NSH）：登录 / 入驻审核 / 商户 / 店铺 / 商品字典 / 类目参数 / 商品监管 / 角色组 / 运营账号 / 审计；`nsh check` + 57 个 web 测试
 - merchant 前端（NSH）：认证 / 店铺资料 / 商品全链路 / 员工 / 角色组；审计进行中
@@ -292,8 +293,11 @@ Set-Cookie: session_customer={token}; HttpOnly; Secure; SameSite=Lax; Path=/; Ma
 
 1. **`SameSite=Lax` 是主防线**（现代浏览器默认值）
 2. **禁止用 GET 做状态变更** —— Lax 允许顶层 GET 导航带 Cookie，所以 `GET /delete?id=1` 是自毁
-3. **Origin / Referer 校验只当兜底**：有 `Origin` 校验 `Origin`；没有就看 `Referer`；
-   **两个都没有 → 拒绝**（「缺失就放行」等于没做）
+3. **Origin / Referer 校验已落地**（`gateway/src/middleware/security.rs`）：
+   - `Sec-Fetch-Site: cross-site` 直接 403
+   - 有 `Origin` / `Referer`：必须与 `Host`（优先 `X-Forwarded-Host`）一致
+   - 两者都没有：带 `session_*` Cookie 的写请求拒绝；无 Cookie 的公开 JSON / curl 放行
+   - 调试带 Cookie 的写请求时记得加 `Origin: http://localhost:8080`（或对应前端 origin）
 
 只有当 `SameSite=None` 时才必须补 CSRF token —— **本项目不要退到 `None`**。
 
@@ -1451,7 +1455,7 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
 | 2 | 对象存储 / 头像（Garage） | **已完成（12-04）** | 见 §11.6：三端上传 / 删除 + `/me` `avatar_url` 已验证；catalog 直接复用 `MediaStore`；不做 CDN / 签名 URL |
 | 3 | 异步（Redis Streams） | **基础链路完成（12-06）** | outbox + 发布任务 + 消费者组 + 投影 + `XPENDING` / `XCLAIM` 重试 + 死信已完成；不做 apalis。**未做**：投影对账、outbox 已发布行清理 |
 | 4 | refresh token | 未讨论 | 现在只有 24h session，无刷新 |
-| 5 | 全站限流 `429` | 留位 | §6 先占号不给语义 |
+| 5 | 全站限流 `429` | **基础完成（12-07）** | gateway 进程内固定窗口：全局 120/min、敏感 20/min、上传 10/min；多副本 / 分布式限流未做 |
 | 6 | trace 可视化（OTel + Jaeger） | 本期不做 | §12.1 已把 `trace_id` 传导写好，将来只换 exporter |
 | 7 | **第一刀的 proto 缺「查资料」的 rpc** | **已解决（11-22）** | 见 §8：拆成 `GetCustomer` / `GetMerchant` / `GetOperator` 三个独立 rpc，`ValidateSession` 保持「只回答你是谁」 |
 | 8 | 邮箱修改 | v2 | 两步验证：新邮箱 token + 旧邮箱通知；不做资料页自由编辑 |

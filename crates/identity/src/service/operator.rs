@@ -2,7 +2,7 @@ use std::net::IpAddr;
 
 use std::env;
 
-use common::password::{hash_password, verify_password};
+use common::password::{hash_password, verify_dummy_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
@@ -53,6 +53,7 @@ pub async fn login<C: ConnectionTrait>(
         .await?;
 
     let Some(operator) = find_by_username(db, &username).await? else {
+        verify_dummy_password(&input.password)?;
         attempts
             .record_failure(Role::Operator, &username, client_ip)
             .await;
@@ -63,6 +64,7 @@ pub async fn login<C: ConnectionTrait>(
 
     // 未激活（还没设密码）与密码错返回同一条错误，防账号枚举
     let Some(password_hash) = operator.password_hash.as_deref() else {
+        verify_dummy_password(&input.password)?;
         attempts
             .record_failure(Role::Operator, &username, client_ip)
             .await;

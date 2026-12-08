@@ -14,6 +14,7 @@ use tonic::transport::Channel;
 
 use crate::grpc::catalog::catalog_service_client::CatalogServiceClient;
 use crate::grpc::identity_service_client::IdentityServiceClient;
+use crate::middleware::rate_limit::RateLimiters;
 use crate::state::GatewayState;
 
 #[tokio::main]
@@ -43,6 +44,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         identity,
         catalog,
         session_ttl_seconds,
+        rate_limiters: RateLimiters::new(),
     };
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;

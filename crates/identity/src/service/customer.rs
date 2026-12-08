@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use common::password::{hash_password, verify_password};
+use common::password::{hash_password, verify_dummy_password, verify_password};
 use common::role::Role;
 use sea_orm::ConnectionTrait;
 use uuid::Uuid;
@@ -94,6 +94,7 @@ pub async fn login<C: ConnectionTrait>(
     // 用户名不存在与密码错必须返回【同一条】错误（踩坑 51），
     // 否则等于送攻击者一个「这个用户名存在吗」的查询接口。
     let Some(customer) = find_by_username(db, &username).await? else {
+        verify_dummy_password(&input.password)?;
         attempts
             .record_failure(Role::Customer, &username, client_ip)
             .await;
