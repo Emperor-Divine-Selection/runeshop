@@ -12,6 +12,7 @@ use std::time::Duration;
 use common::{config, telemetry::log_init};
 use tonic::transport::Channel;
 
+use crate::grpc::auth::ServiceTokenInterceptor;
 use crate::grpc::catalog::catalog_service_client::CatalogServiceClient;
 use crate::grpc::identity_service_client::IdentityServiceClient;
 use crate::middleware::rate_limit::RateLimiters;
@@ -33,12 +34,19 @@ async fn run() -> Result<(), Box<dyn Error>> {
         config::parse_required("SESSION_TTL_SECONDS", "整数（单位：秒）")?;
     let identity_url = config::required("IDENTITY_GRPC_URL")?;
     let catalog_url = config::required("CATALOG_GRPC_URL")?;
+    let internal_token = config::required("INTERNAL_SERVICE_TOKEN")?;
 
     let channel = connect_grpc("身份服务", &identity_url).await?;
-    let identity = IdentityServiceClient::new(channel);
+    let identity = IdentityServiceClient::with_interceptor(
+        channel,
+        ServiceTokenInterceptor::new(internal_token.clone()),
+    );
 
     let catalog_channel = connect_grpc("商品服务", &catalog_url).await?;
-    let catalog = CatalogServiceClient::new(catalog_channel);
+    let catalog = CatalogServiceClient::with_interceptor(
+        catalog_channel,
+        ServiceTokenInterceptor::new(internal_token),
+    );
 
     let state = GatewayState {
         identity,

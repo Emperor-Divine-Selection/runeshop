@@ -15,3 +15,6 @@ pub const MERCHANT_ID: &str = "x-merchant-id";
 
 /// 当前操作者（任意端账号 id）；gateway 写，identity 读，用于操作审计。
 pub const ACTOR_ID: &str = "x-actor-id";
+
+/// 内部服务共享令牌；gateway 写，identity / catalog 读，用于切断直连。
+pub const SERVICE_TOKEN: &str = "x-service-token";

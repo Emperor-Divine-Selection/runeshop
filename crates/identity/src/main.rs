@@ -105,6 +105,14 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let mail_from = config::required("MAIL_FROM")?;
     let mailer = Mailer::new(&smtp_host, smtp_port, &mail_from, smtp_tls)?;
     let merchant_app_url = config::required("MERCHANT_APP_URL")?;
+    let internal_service_token = config::required("INTERNAL_SERVICE_TOKEN")?;
+    if internal_service_token.trim().is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "INTERNAL_SERVICE_TOKEN 不能为空",
+        )
+        .into());
+    }
 
     let reflection = tonic_reflection::server::Builder::configure()
         .register_encoded_file_descriptor_set(include_bytes!(concat!(
@@ -114,18 +122,39 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .build_v1()?;
 
     Server::builder()
-        .add_service(IdentityServiceServer::new(IdentityState {
-            db,
-            sessions,
-            setup_tokens,
-            login_attempts,
-            mailer,
-            merchant_app_url,
-            media,
-        }))
+        .add_service(IdentityServiceServer::with_interceptor(
+            IdentityState {
+                db,
+                sessions,
+                setup_tokens,
+                login_attempts,
+                mailer,
+                merchant_app_url,
+                media,
+            },
+            require_service_token(internal_service_token),
+        ))
         .add_service(reflection)
         .serve(grpc_addr)
         .await?;
 
     Ok(())
+}
+
+/// 校验内部服务共享令牌；缺失 / 不一致都拒绝。
+fn require_service_token(
+    expected: String,
+) -> impl FnMut(tonic::Request<()>) -> Result<tonic::Request<()>, tonic::Status> + Clone {
+    move |request| {
+        let presented = request
+            .metadata()
+            .get(common::metadata::SERVICE_TOKEN)
+            .and_then(|value| value.to_str().ok());
+
+        if presented == Some(expected.as_str()) {
+            Ok(request)
+        } else {
+            Err(tonic::Status::unauthenticated("内部服务凭证不正确"))
+        }
+    }
 }

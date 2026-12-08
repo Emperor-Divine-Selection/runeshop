@@ -94,6 +94,7 @@
 - 商家端字典读取：类目树 / 参数 / 品牌 / 规格组
 - 列表搜索：入驻申请 / 商户 / 店铺 / 商品 / 员工（关键字大小写不敏感）
 - 限流与安全头：全局 120/min、敏感 20/min、上传 10/min；CSRF 兜底 + `nosniff` / `no-referrer` / 认证响应 `no-store`
+- 内部 gRPC：`x-service-token` 共享令牌；gateway 客户端自动注入，identity / catalog 服务端校验
 - identity 更新：7 张表 `updated_at` 触发器 + `outbox_events`
 - operator 前端（NSH）：登录 / 入驻审核 / 商户 / 店铺 / 商品字典 / 类目参数 / 商品监管 / 角色组 / 运营账号 / 审计；`nsh check` + 57 个 web 测试
 - merchant 前端（NSH）：认证 / 店铺资料 / 商品全链路 / 员工 / 角色组；审计进行中
@@ -222,7 +223,8 @@ environment:
 
 **关键约束**
 
-1. 内部服务**不映射端口到宿主机**，公网不可达 —— 靠网络层切断，**不靠鉴权兜底**
+1. 内部服务**不映射端口到宿主机**，公网不可达 —— 靠网络层切断；
+   另有 `x-service-token` 共享令牌兜底（gateway 注入，identity / catalog 校验）
 2. 内部服务里的 axum **只挂 `/healthz`**，不挂业务路由。业务全走 gRPC
 3. JSON / REST 语义**只存在于 gateway 这一层**
 
@@ -1006,6 +1008,10 @@ message ValidateSessionResponse {
 `build.rs` 用 `protoc-bin-vendored` 提供 protoc，**不要求本机装 protoc**；开 `tonic-reflection`，
 否则 `grpcurl list` 看不到服务，§10 第 6 步的验收会卡住。
 
+> 业务 RPC 现在要求 `x-service-token`。直连验收用
+> `grpcurl -plaintext -H "x-service-token: $INTERNAL_SERVICE_TOKEN" ...`；
+> reflection 本身不校验令牌。
+
 ---
 
 ## 9. gateway 中间件
@@ -1327,6 +1333,7 @@ IDENTITY_GRPC_ADDR=127.0.0.1:50051
 IDENTITY_GRPC_URL=http://127.0.0.1:50051
 CATALOG_GRPC_ADDR=127.0.0.1:50052
 CATALOG_GRPC_URL=http://127.0.0.1:50052
+INTERNAL_SERVICE_TOKEN=<gateway / identity / catalog 必须一致的长随机串>
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_TLS=none

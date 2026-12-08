@@ -1,3 +1,5 @@
+pub(crate) mod auth;
+
 pub mod catalog {
     include!(concat!(env!("OUT_DIR"), "/catalog.v1.rs"));
 }
