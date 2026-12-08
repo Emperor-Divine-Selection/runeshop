@@ -3,8 +3,8 @@ use tonic::{Request, Response, Status};
 use super::convert::{to_attribute_input, to_image_input, to_sku_input};
 use super::mapping::to_product_detail;
 use crate::grpc::common::{
-    non_empty, ok_status, product_status_label, required_metadata_uuid, to_business_status,
-    to_transport_status,
+    audit_context, non_empty, ok_status, product_status_label, required_metadata_uuid,
+    to_business_status, to_transport_status,
 };
 use crate::grpc::{
     AddProductSkuRequest, AddProductSkuResponse, CreateProductRequest, CreateProductResponse,
@@ -270,6 +270,7 @@ pub async fn update_product_sku_price(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, sku_id = %input.sku_id, "编辑 SKU 价格");
@@ -282,6 +283,7 @@ pub async fn update_product_sku_price(
             price_cents: input.price_cents,
             original_price_cents: input.original_price_cents,
         },
+        &audit_ctx,
     )
     .await;
 

@@ -1,6 +1,7 @@
 use axum::{
     Extension,
     extract::{Path, State},
+    http::HeaderMap,
 };
 
 use crate::{
@@ -10,17 +11,20 @@ use crate::{
     },
     middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::response::Envelope,
 };
 
-use super::super::common::{attach_merchant_metadata, fetch_shop_id};
+use super::super::common::{attach_audit_metadata, attach_merchant_metadata, fetch_shop_id};
 use super::mapping::product_detail_response;
 use super::types::{ProductDetailReply, ProductStatusReply};
 
 pub async fn publish_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
 ) -> Result<Envelope<ProductStatusReply>, ApiError> {
     let shop_id = match fetch_shop_id(&state, &current).await? {
@@ -30,6 +34,7 @@ pub async fn publish_product(
 
     let mut request = tonic::Request::new(PublishProductRequest { product_id });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -59,6 +64,8 @@ pub async fn publish_product(
 pub async fn off_shelf_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
 ) -> Result<Envelope<ProductStatusReply>, ApiError> {
     let shop_id = match fetch_shop_id(&state, &current).await? {
@@ -68,6 +75,7 @@ pub async fn off_shelf_product(
 
     let mut request = tonic::Request::new(OffShelfProductRequest { product_id });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -97,6 +105,8 @@ pub async fn off_shelf_product(
 pub async fn archive_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
     let shop_id = match fetch_shop_id(&state, &current).await? {
@@ -106,6 +116,7 @@ pub async fn archive_product(
 
     let mut request = tonic::Request::new(ArchiveProductRequest { product_id });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog
@@ -120,6 +131,8 @@ pub async fn archive_product(
 pub async fn restore_product(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(product_id): Path<String>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
     let shop_id = match fetch_shop_id(&state, &current).await? {
@@ -129,6 +142,7 @@ pub async fn restore_product(
 
     let mut request = tonic::Request::new(RestoreProductRequest { product_id });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

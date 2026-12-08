@@ -2,7 +2,7 @@ use tonic::{Request, Response, Status};
 
 use super::mapping::to_product_detail;
 use crate::grpc::common::{
-    ok_status, product_status_label, required_metadata_uuid, to_business_status,
+    audit_context, ok_status, product_status_label, required_metadata_uuid, to_business_status,
     to_transport_status,
 };
 use crate::grpc::{
@@ -19,11 +19,12 @@ pub async fn archive_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "归档商品");
 
-    let result = product::archive_product(&state.db, shop_id, &input.product_id).await;
+    let result = product::archive_product(&state.db, shop_id, &input.product_id, &audit_ctx).await;
 
     match result {
         Ok(detail) => Ok(Response::new(ArchiveProductResponse {
@@ -47,11 +48,12 @@ pub async fn restore_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "恢复商品");
 
-    let result = product::restore_product(&state.db, shop_id, &input.product_id).await;
+    let result = product::restore_product(&state.db, shop_id, &input.product_id, &audit_ctx).await;
 
     match result {
         Ok(detail) => Ok(Response::new(RestoreProductResponse {
@@ -75,11 +77,12 @@ pub async fn publish_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "上架商品");
 
-    let result = product::publish_product(&state.db, shop_id, &input.product_id).await;
+    let result = product::publish_product(&state.db, shop_id, &input.product_id, &audit_ctx).await;
 
     match result {
         Ok(product) => Ok(Response::new(PublishProductResponse {
@@ -104,11 +107,13 @@ pub async fn off_shelf_product(
     let metadata = request.metadata();
     let shop_id = required_metadata_uuid(metadata, common::metadata::SHOP_ID, "店铺编号")?;
     let merchant_id = required_metadata_uuid(metadata, common::metadata::MERCHANT_ID, "商户编号")?;
+    let audit_ctx = audit_context(metadata)?;
 
     let input = request.into_inner();
     tracing::info!(%shop_id, %merchant_id, product_id = %input.product_id, "下架商品");
 
-    let result = product::off_shelf_product(&state.db, shop_id, &input.product_id).await;
+    let result =
+        product::off_shelf_product(&state.db, shop_id, &input.product_id, &audit_ctx).await;
 
     match result {
         Ok(product) => Ok(Response::new(OffShelfProductResponse {

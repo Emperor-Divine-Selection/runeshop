@@ -1,6 +1,7 @@
 use axum::{
     Extension,
     extract::{Path, State},
+    http::HeaderMap,
 };
 
 use crate::{
@@ -10,12 +11,13 @@ use crate::{
     },
     middleware::CurrentUser,
     state::GatewayState,
+    transport::client_ip::ClientIp,
     transport::error::ApiError,
     transport::extract::ApiJson,
     transport::response::Envelope,
 };
 
-use super::super::common::{attach_merchant_metadata, fetch_shop_id};
+use super::super::common::{attach_audit_metadata, attach_merchant_metadata, fetch_shop_id};
 use super::mapping::product_detail_response;
 use super::types::{AddSkuBody, ProductDetailReply, UpdateSkuBody, UpdateSkuPriceBody};
 
@@ -80,6 +82,8 @@ pub async fn update_product_sku(
 pub async fn update_product_sku_price(
     State(state): State<GatewayState>,
     Extension(current): Extension<CurrentUser>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Path(sku_id): Path<String>,
     ApiJson(body): ApiJson<UpdateSkuPriceBody>,
 ) -> Result<Envelope<ProductDetailReply>, ApiError> {
@@ -94,6 +98,7 @@ pub async fn update_product_sku_price(
         original_price_cents: body.original_price_cents,
     });
     attach_merchant_metadata(&mut request, &shop_id, &current.id)?;
+    attach_audit_metadata(&mut request, &current, ip, &headers);
 
     let reply = state
         .catalog

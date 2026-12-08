@@ -4,6 +4,7 @@ use sea_orm::{DatabaseConnection, TransactionTrait};
 use uuid::Uuid;
 
 use crate::model::sea_orm_active_enums::SkuStatus;
+use crate::service::audit::{self, AuditContext};
 use crate::service::error::ServiceError;
 use crate::store::product;
 use crate::store::product_sku::{self, NewProductSku};
@@ -175,12 +176,14 @@ pub async fn update_sku_price(
     shop_id: Uuid,
     raw_sku_id: &str,
     input: UpdateSkuPriceInput,
+    audit_ctx: &AuditContext,
 ) -> Result<ProductDetail, ServiceError> {
     let sku_id = parse_uuid(raw_sku_id, "SKU 编号")?;
-    let sku = product_sku::find_by_id(db, sku_id)
+    let txn = db.begin().await?;
+    let sku = product_sku::find_by_id(&txn, sku_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
-    let product = product::find_by_id_and_shop(db, sku.product_id, shop_id)
+    let product = product::find_by_id_and_shop(&txn, sku.product_id, shop_id)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("商品不存在".to_owned()))?;
     ensure_not_archived(&product)?;
@@ -201,10 +204,33 @@ pub async fn update_sku_price(
         }
     }
 
-    product_sku::update_price_fields(db, sku_id, price_cents, original_price_cents)
+    let changed =
+        price_cents != sku.price_cents || original_price_cents != sku.original_price_cents;
+    product_sku::update_price_fields(&txn, sku_id, price_cents, original_price_cents)
         .await?
         .ok_or_else(|| ServiceError::StateChanged("SKU 不存在".to_owned()))?;
 
+    if changed {
+        audit::record(
+            &txn,
+            audit_ctx,
+            "merchant.sku.price_updated",
+            "sku",
+            sku_id,
+            serde_json::json!({
+                "shop_id": shop_id,
+                "product_id": product.id,
+                "sku_code": sku.sku_code,
+                "old_price_cents": sku.price_cents,
+                "new_price_cents": price_cents,
+                "old_original_price_cents": sku.original_price_cents,
+                "new_original_price_cents": original_price_cents,
+            }),
+        )
+        .await?;
+    }
+
+    txn.commit().await?;
     get_product(db, shop_id, &product.id.to_string()).await
 }
 

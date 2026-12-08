@@ -1,7 +1,12 @@
+use std::net::IpAddr;
+
+use axum::http::{HeaderMap, header::USER_AGENT};
 use tonic::metadata::MetadataValue;
 
 use crate::{
-    grpc::{BusinessStatus, GetMerchantRequest},
+    grpc::{
+        BusinessStatus, GetMerchantRequest, attach_actor_id, attach_client_ip, attach_user_agent,
+    },
     middleware::CurrentUser,
     state::GatewayState,
     transport::error::ApiError,
@@ -56,4 +61,20 @@ pub fn attach_merchant_metadata<T>(
         .insert(common::metadata::MERCHANT_ID, merchant_id);
 
     Ok(())
+}
+
+/// 给发往内部服务的商户写请求补审计上下文：actor / IP / UA。
+pub fn attach_audit_metadata<T>(
+    request: &mut tonic::Request<T>,
+    current: &CurrentUser,
+    ip: Option<IpAddr>,
+    headers: &HeaderMap,
+) {
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+
+    attach_actor_id(request, &current.id);
+    attach_client_ip(request, ip);
+    attach_user_agent(request, user_agent);
 }
