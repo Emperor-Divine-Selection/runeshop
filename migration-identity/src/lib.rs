@@ -24,6 +24,7 @@ mod m20261206_170000_create_audit_logs;
 mod m20261206_180000_add_must_change_password;
 mod m20261206_190000_add_operator_product_permissions;
 mod m20261206_200000_add_operator_merchant_status_permissions;
+mod m20261208_100000_add_login_audit_outcome;
 
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
@@ -51,6 +52,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261206_180000_add_must_change_password::Migration),
             Box::new(m20261206_190000_add_operator_product_permissions::Migration),
             Box::new(m20261206_200000_add_operator_merchant_status_permissions::Migration),
+            Box::new(m20261208_100000_add_login_audit_outcome::Migration),
         ]
     }
 }

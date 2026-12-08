@@ -76,7 +76,7 @@
 - 三端认证：customer / merchant / operator 的 login / me / logout；Cookie 按端拆分
 - 商户入驻后端闭环：提交 → 审核 → 邀请邮件 → 设密 → 登录；可重发邀请
 - 账号：nickname、改密码（踢全端）、登录失败计数（账号 5 次 / IP 20 个不同账号 / 15 分钟 → 1007）
-- 登录成功审计：`login_audits` 按月分区，保留 6 个月
+- 登录审计（成功 / 失败）：`login_audits` 按月分区，保留 6 个月
 - 媒体基础设施：Garage 对象存储 + `crates/media`（图片处理 / 上传 / 删除 / 公开 URL）
 - 三端头像：上传 / 替换 / 删除；`/me` 返回 `avatar_url`
 - catalog 完整商品域：类目、品牌、SPU、图集、规格、SKU、价格、参数（12 张表）
@@ -323,11 +323,17 @@ INCR session_version:{role}:{id}          # 无 TTL
 > 密钥轮换要有预案。本项目每个受保护请求反正要多一跳 —— 干脆让 identity 当唯一真相，
 > 拿「多一跳」换「没有过期窗口」。**5 秒本地缓存**留作以后的优化，现在不做。
 
-### 4.5 登录成功审计（2026-12-02 补）
+### 4.5 登录审计（成功 / 失败，2026-12-02 初版 / 2026-12-08 补失败）
 
 - 表 `login_audits`（identity_db），按月 `RANGE (created_at)` 分区；
   主键 `(id, created_at)` —— PG 要求唯一约束包含分区键
-- 每次登录成功、session 写完后插入一行：`role / user_id / username / ip / user_agent`
+- 字段：`outcome`（success / failure）、`failure_reason`、`role / user_id / username /
+  ip / user_agent`
+- 成功：session 写完后插入一行
+- 失败：`user_id` 可空（未知账号）；`failure_reason`：
+  `unknown_user` / `wrong_password` / `unactivated` / `account_frozen` /
+  `account_disabled` / `shop_frozen` / `password_too_long`
+- 失败审计是 best-effort：写库失败只记日志，不改变登录响应
 - IP / User-Agent 从 gateway 的 `x-client-ip` / `x-user-agent` metadata 来
 - 保留 6 个月：identity 启动时 + 每 24h 调 `ensure_partitions`
   · 建「本月 + 下两个月」分区
@@ -1660,6 +1666,10 @@ ApiError       只负责传输层：gRPC Status → HTTP status，impl IntoRespo
       商品创建 / 编辑 / 图集 / 参数 + SKU 新增 / 修改 / 删除
       审计与业务同一事务；gateway 统一补 actor / IP / UA
       验收：7 类动作各 1 条；旧值 / 新值进 detail
+- [x] **5.11.8 失败登录审计** ✅ 2026-12-08
+      `login_audits` 加 `outcome` / `failure_reason`，`user_id` 允许为空
+      未知账号 / 错密码 / 未激活 / 冻结 / 停用 / 店铺冻结 / 超长密码
+      验收：5 类失败原因写入；成功登录仍为 success；保留分区策略不变
 - [ ] **6. 库存 + 读聚合**：`GET /stock?skus=...` 批量 + gateway 三态降级（§11.2）
 - [ ] **7. 下单**：扣库存 + 建订单 = **一次本地事务**（§11.1 的兑现点）
 - [ ] **8. 超时取消**：延迟队列 / 定时扫描

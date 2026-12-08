@@ -11,6 +11,7 @@ use crate::service::credential::{
     token::generate_token,
 };
 use crate::service::error::ServiceError;
+use crate::service::login_audit as login_audit_event;
 use crate::service::normalize::normalize_username;
 use crate::service::validate::{password_too_long, validate_password};
 use crate::store::login_audit;
@@ -33,6 +34,16 @@ pub async fn login<C: ConnectionTrait>(
 
     // 超长密码直接拒绝，不跑 Argon2
     if password_too_long(&input.password) {
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            None,
+            &username,
+            login_audit_event::PASSWORD_TOO_LONG,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -49,6 +60,16 @@ pub async fn login<C: ConnectionTrait>(
         attempts
             .record_failure(Role::Merchant, &username, client_ip)
             .await;
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            None,
+            &username,
+            login_audit_event::UNKNOWN_USER,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -61,6 +82,16 @@ pub async fn login<C: ConnectionTrait>(
         attempts
             .record_failure(Role::Merchant, &username, client_ip)
             .await;
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            Some(merchant.id),
+            &merchant.username,
+            login_audit_event::UNACTIVATED,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -70,6 +101,16 @@ pub async fn login<C: ConnectionTrait>(
         attempts
             .record_failure(Role::Merchant, &username, client_ip)
             .await;
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            Some(merchant.id),
+            &merchant.username,
+            login_audit_event::WRONG_PASSWORD,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -77,10 +118,32 @@ pub async fn login<C: ConnectionTrait>(
 
     // 密码验证通过之后才检查状态 —— 否则会泄露「账号存在但被冻结」
     if merchant.status != MerchantStatus::Active {
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            Some(merchant.id),
+            &merchant.username,
+            login_audit_event::ACCOUNT_FROZEN,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::Unauthorized("账号已被冻结".to_owned()));
     }
 
-    ensure_shop_active(db, merchant.shop_id).await?;
+    if let Err(err) = ensure_shop_active(db, merchant.shop_id).await {
+        login_audit_event::failure(
+            db,
+            Role::Merchant,
+            Some(merchant.id),
+            &merchant.username,
+            login_audit_event::SHOP_FROZEN,
+            client_ip,
+            user_agent,
+        )
+        .await;
+        return Err(err);
+    }
 
     // 成功才清零：失败分支一个都不能清
     attempts.clear(Role::Merchant, &username).await;

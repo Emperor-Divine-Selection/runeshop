@@ -4,6 +4,7 @@ pub mod avatar;
 pub mod credential;
 pub mod customer;
 pub mod error;
+pub mod login_audit;
 pub mod merchant;
 pub mod merchant_role;
 pub mod normalize;

@@ -11,6 +11,7 @@ use crate::service::credential::{
     login_attempt::LoginAttemptStore, session::SessionStore, token::generate_token,
 };
 use crate::service::error::ServiceError;
+use crate::service::login_audit as login_audit_event;
 use crate::service::normalize::{normalize_email, normalize_username};
 use crate::service::validate::{
     password_too_long, validate_email, validate_nickname, validate_password, validate_username,
@@ -81,6 +82,16 @@ pub async fn login<C: ConnectionTrait>(
 
     // 超长密码直接拒绝，不跑 Argon2
     if password_too_long(&input.password) {
+        login_audit_event::failure(
+            db,
+            Role::Customer,
+            None,
+            &username,
+            login_audit_event::PASSWORD_TOO_LONG,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -98,6 +109,16 @@ pub async fn login<C: ConnectionTrait>(
         attempts
             .record_failure(Role::Customer, &username, client_ip)
             .await;
+        login_audit_event::failure(
+            db,
+            Role::Customer,
+            None,
+            &username,
+            login_audit_event::UNKNOWN_USER,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));
@@ -107,6 +128,16 @@ pub async fn login<C: ConnectionTrait>(
         attempts
             .record_failure(Role::Customer, &username, client_ip)
             .await;
+        login_audit_event::failure(
+            db,
+            Role::Customer,
+            Some(customer.id),
+            &customer.username,
+            login_audit_event::WRONG_PASSWORD,
+            client_ip,
+            user_agent,
+        )
+        .await;
         return Err(ServiceError::InvalidCredentials(
             "用户名或密码错误".to_owned(),
         ));

@@ -10,10 +10,12 @@ pub struct Model {
     #[sea_orm(primary_key)]
     pub created_at: DateTimeWithTimeZone,
     pub role: String,
-    pub user_id: Uuid,
+    pub user_id: Option<Uuid>,
     pub username: String,
     pub ip: Option<String>,
     pub user_agent: Option<String>,
+    pub outcome: String,
+    pub failure_reason: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

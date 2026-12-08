@@ -26,17 +26,65 @@ pub async fn record<C: ConnectionTrait>(
     client_ip: Option<IpAddr>,
     user_agent: Option<&str>,
 ) -> Result<(), StoreError> {
+    insert(
+        db,
+        role,
+        Some(user_id),
+        username,
+        client_ip,
+        user_agent,
+        "success",
+        None,
+    )
+    .await
+}
+
+pub async fn record_failure<C: ConnectionTrait>(
+    db: &C,
+    role: Role,
+    user_id: Option<Uuid>,
+    username: &str,
+    reason: &str,
+    client_ip: Option<IpAddr>,
+    user_agent: Option<&str>,
+) -> Result<(), StoreError> {
+    insert(
+        db,
+        role,
+        user_id,
+        username,
+        client_ip,
+        user_agent,
+        "failure",
+        Some(reason),
+    )
+    .await
+}
+
+async fn insert<C: ConnectionTrait>(
+    db: &C,
+    role: Role,
+    user_id: Option<Uuid>,
+    username: &str,
+    client_ip: Option<IpAddr>,
+    user_agent: Option<&str>,
+    outcome: &str,
+    failure_reason: Option<&str>,
+) -> Result<(), StoreError> {
     let user_agent =
         user_agent.map(|value| value.chars().take(MAX_USER_AGENT_CHARS).collect::<String>());
+    let username = username.chars().take(32).collect::<String>();
 
     ActiveModel {
         id: Set(Uuid::now_v7()),
         created_at: Set(Utc::now().fixed_offset()),
         role: Set(role.as_str().to_owned()),
         user_id: Set(user_id),
-        username: Set(username.to_owned()),
+        username: Set(username),
         ip: Set(client_ip.map(|ip| ip.to_string())),
         user_agent: Set(user_agent),
+        outcome: Set(outcome.to_owned()),
+        failure_reason: Set(failure_reason.map(str::to_owned)),
         ..Default::default()
     }
     .insert(db)
